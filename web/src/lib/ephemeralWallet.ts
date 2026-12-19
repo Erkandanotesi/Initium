@@ -1,6 +1,14 @@
 import type { EphemeralIdentity, SignedEphemeralPayload } from '../types/initium';
 
-const STORAGE_KEY = 'initium_ephemeral_v1';
+export function getParticipantSlot(): string {
+  if (typeof window === 'undefined') return '';
+  return (new URLSearchParams(window.location.search).get('as') ?? '').trim();
+}
+
+function getStorageKey(): string {
+  const slot = getParticipantSlot();
+  return slot ? `initium_ephemeral_v1:${slot}` : 'initium_ephemeral_v1';
+}
 
 function randomHex(byteLength: number): string {
   const bytes = new Uint8Array(byteLength);
@@ -60,7 +68,7 @@ export function createEphemeralIdentity(auctionId = 1): EphemeralIdentity {
 
 export function loadOrCreateEphemeralIdentity(auctionId = 1): EphemeralIdentity {
   try {
-    const raw = sessionStorage.getItem(STORAGE_KEY);
+    const raw = sessionStorage.getItem(getStorageKey());
     if (raw) {
       const parsed = JSON.parse(raw) as Partial<EphemeralIdentity>;
       if (
@@ -83,7 +91,7 @@ export function loadOrCreateEphemeralIdentity(auctionId = 1): EphemeralIdentity 
 
 export function saveEphemeralIdentity(identity: EphemeralIdentity): void {
   try {
-    sessionStorage.setItem(STORAGE_KEY, JSON.stringify(identity));
+    sessionStorage.setItem(getStorageKey(), JSON.stringify(identity));
   } catch {
     // Ignore quota/sandbox errors.
   }

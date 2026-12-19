@@ -1,16 +1,20 @@
 import type { AuctionSnapshot } from '../types/initium';
+import { getParticipantSlot } from './ephemeralWallet';
 import { parseMon } from './mockEngine';
 
 export const MAX_PARTICIPANT_BUDGET_MON = 0.5;
 
-const MY_TAGS_STORAGE_KEY = 'initium_my_tags_v1';
+function getMyTagsStorageKey(): string {
+  const slot = getParticipantSlot();
+  return slot ? `initium_my_tags_v1:${slot}` : 'initium_my_tags_v1';
+}
 
 type TagsByAuction = Record<string, string[]>;
 
 function readAllTags(): TagsByAuction {
   if (typeof window === 'undefined') return {};
   try {
-    const raw = window.sessionStorage.getItem(MY_TAGS_STORAGE_KEY);
+    const raw = window.sessionStorage.getItem(getMyTagsStorageKey());
     if (!raw) return {};
     return JSON.parse(raw) as TagsByAuction;
   } catch {
@@ -35,7 +39,7 @@ export function addMyTagForAuction(auctionId: number, tag: string | null | undef
   const next = [...existing, normalized];
   all[key] = next;
   try {
-    window.sessionStorage.setItem(MY_TAGS_STORAGE_KEY, JSON.stringify(all));
+    window.sessionStorage.setItem(getMyTagsStorageKey(), JSON.stringify(all));
   } catch {
     // Ignore storage errors
   }
