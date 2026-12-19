@@ -104,6 +104,9 @@ export default function App() {
   const [activeTab, setActiveTab] = useState<AppTab>('auction');
   const [liveBackendReady, setLiveBackendReady] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [refreshing, setRefreshing] = useState(false);
+  const [pendingAuctionId, setPendingAuctionId] = useState<number | null>(null);
+  const [syncWarning, setSyncWarning] = useState<string | null>(null);
   const [warRunning, setWarRunning] = useState(false);
   const [warStepLabel, setWarStepLabel] = useState<string | null>(null);
   const [toast, setToast] = useState<ToastMessage | null>(null);
@@ -198,57 +201,66 @@ export default function App() {
     };
   }, [clearWarTimers]);
 
-  useEffect(() => {
-    if (!liveBackendReady || snapshot.mode !== 'live') return undefined;
-    let active = true;
-    let tick = 0;
-
-    const pollNow = async () => {
-      if (document.hidden || busy || warRunning) return;
-      tick += 1;
+  const syncLatestAuction = useCallback(
+    async (force = false) => {
+      if (!liveBackendReady || (!force && (document.hidden || busy || warRunning))) return;
+      if (force) setRefreshing(true);
       try {
-        if (snapshot.status !== 'LIVE') {
-          // Ended/claimed: only check lightweight in-memory auction ID list (zero heavy RPC spam)
-          const ids = await listAuctionIdsApi();
-          if (ids.length > 0 && ids[0] > snapshot.auctionId) {
-            const fresh = await getAuctionApi(ids[0], true);
-            if (active) setSnapshot(fresh);
-          }
+        const ids = await listAuctionIdsApi();
+        const latestId = ids.length > 0 ? Math.max(...ids) : snapshot.auctionId;
+        const hasNewer = latestId > snapshot.auctionId;
+
+        if (hasNewer) {
+          setPendingAuctionId(latestId);
+        }
+
+        // Skip heavy RPC read on ended auctions unless forcing or a newer auction exists
+        if (!force && !hasNewer && snapshot.status !== 'LIVE') {
+          setSyncWarning(null);
           return;
         }
 
-        let targetId = snapshot.auctionId;
-        if (tick % 3 === 0) {
-          const ids = await listAuctionIdsApi();
-          if (ids.length > 0 && ids[0] > targetId) {
-            targetId = ids[0];
-          }
-        }
+        const targetId = hasNewer ? latestId : pendingAuctionId ?? snapshot.auctionId;
         const fresh = await getAuctionApi(targetId, true);
-        if (active) setSnapshot(fresh);
-      } catch {
-        // Ignore transient polling / rate-limit hiccups
+        setSnapshot(fresh);
+        setPendingAuctionId(null);
+        setSyncWarning(null);
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : String(err);
+        if (pendingAuctionId !== null || msg.toLowerCase().includes('yoğun')) {
+          setSyncWarning(
+            pendingAuctionId
+              ? `Yeni açık artırma (#${pendingAuctionId}) yükleniyor, ağ şu an yoğun...`
+              : 'Açık artırma durumu yenilenemedi, ağ şu an yoğun.',
+          );
+        }
+      } finally {
+        if (force) setRefreshing(false);
       }
-    };
+    },
+    [liveBackendReady, busy, warRunning, snapshot.auctionId, snapshot.status, pendingAuctionId],
+  );
 
-    const intervalMs = snapshot.status === 'LIVE' ? 3500 : 5000;
+  useEffect(() => {
+    if (!liveBackendReady || snapshot.mode !== 'live') return undefined;
+
+    const intervalMs = snapshot.status === 'LIVE' || pendingAuctionId !== null ? 3000 : 2500;
     const id = window.setInterval(() => {
-      void pollNow();
+      void syncLatestAuction(false);
     }, intervalMs);
 
     const onVisibility = () => {
       if (!document.hidden) {
-        void pollNow();
+        void syncLatestAuction(true);
       }
     };
     document.addEventListener('visibilitychange', onVisibility);
 
     return () => {
-      active = false;
       window.clearInterval(id);
       document.removeEventListener('visibilitychange', onVisibility);
     };
-  }, [liveBackendReady, snapshot.mode, snapshot.auctionId, snapshot.status, busy, warRunning]);
+  }, [liveBackendReady, snapshot.mode, snapshot.status, pendingAuctionId, syncLatestAuction]);
 
   useEffect(() => {
     if (snapshot.status !== 'LIVE') return undefined;
@@ -620,6 +632,8 @@ export default function App() {
         mode={snapshot.mode}
         isHostView={isHostView}
         onSwitchView={navigate}
+        onRefresh={() => void syncLatestAuction(true)}
+        refreshing={refreshing}
       />
 
       {/* Clean Toast */}
@@ -712,6 +726,20 @@ export default function App() {
                 Teklifler ({snapshot.bidCount})
               </button>
             </div>
+
+            {syncWarning && (
+              <div className="flex items-center justify-between gap-2 rounded-2xl border border-amber-200 bg-amber-50 px-4 py-2.5 text-xs font-medium text-amber-900">
+                <span>{syncWarning}</span>
+                <button
+                  type="button"
+                  onClick={() => void syncLatestAuction(true)}
+                  disabled={refreshing}
+                  className="shrink-0 rounded-lg bg-amber-900 px-2.5 py-1 text-[11px] font-semibold text-white transition hover:bg-amber-800 disabled:opacity-50"
+                >
+                  Tekrar dene
+                </button>
+              </div>
+            )}
 
             {activeTab === 'auction' && (
               <HeroDuelSection

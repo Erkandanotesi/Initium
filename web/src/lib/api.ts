@@ -140,7 +140,8 @@ export async function listAuctionIdsApi(): Promise<number[]> {
     const res = await fetchJson<{ ok: boolean; auctionIds: number[] }>(
       '/api/auctions',
       { method: 'GET' },
-      6000,
+      8000,
+      true,
     );
     if (res && Array.isArray(res.auctionIds)) {
       return res.auctionIds;
@@ -184,7 +185,8 @@ export async function getAuctionApi(
   const auction = await fetchJson<AuctionSnapshot>(
     `/api/auctions/${auctionId}`,
     { method: 'GET' },
-    6000,
+    12000,
+    true,
   );
   return { ...auction, mode: 'live' };
 }

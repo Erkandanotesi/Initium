@@ -61,11 +61,10 @@ export function HostPanel({
   const [keyError, setKeyError] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
 
-  // Create auction form state
   const [title, setTitle] = useState('Nadir Genesis Sanat Eseri #02');
-  const [startPriceMon, setStartPriceMon] = useState('0.10');
-  const [minIncrementMon, setMinIncrementMon] = useState('0.05');
-  const [durationSec, setDurationSec] = useState(60);
+  const [startPriceMon, setStartPriceMon] = useState('0.05');
+  const [minIncrementMon, setMinIncrementMon] = useState('0.02');
+  const [durationSec, setDurationSec] = useState(120);
   const [allowSyndicate, setAllowSyndicate] = useState(true);
 
   const handleLogin = (e: React.FormEvent) => {
@@ -148,142 +147,20 @@ export function HostPanel({
   }
 
   const isLive = snapshot.status === 'LIVE';
+  const isRealLiveMode = snapshot.mode === 'live';
 
   return (
     <div className="space-y-4">
-      {/* Active Auction Control Card */}
-      <section className="rounded-3xl border border-slate-200 bg-white p-5 sm:p-6">
-        <div className="flex items-start justify-between gap-3">
-          <div className="min-w-0">
-            <p className="text-xs font-medium text-slate-500">
-              Aktif Müzayede · {isLive ? 'Devam ediyor' : 'Bitti'}
-            </p>
-            <h1 className="mt-0.5 truncate font-display text-lg font-bold text-slate-950">
-              {snapshot.title}
-            </h1>
-          </div>
-          <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-slate-100 px-2.5 py-1 font-mono text-xs font-semibold text-slate-800 tabular-nums">
-            <Clock className="h-3.5 w-3.5" />
-            {isLive ? formatCountdown(snapshot.remainingSec) : 'Bitti'}
-          </span>
-        </div>
-
-        <div className="mt-4 flex items-baseline justify-between rounded-2xl bg-slate-50 px-4 py-3.5">
-          <div>
-            <p className="text-[11px] font-medium text-slate-500">En Yüksek Teklif</p>
-            <p className="font-display text-3xl font-bold text-slate-950 tabular-nums">
-              {snapshot.highestBidMon}{' '}
-              <span className="font-mono text-sm font-semibold text-slate-400">MON</span>
-            </p>
-          </div>
-          <div className="text-right">
-            <p className="text-[11px] font-medium text-slate-500">Toplam</p>
-            <p className="font-mono text-lg font-bold text-slate-900">{snapshot.bidCount} teklif</p>
-          </div>
-        </div>
-
-        <div className="mt-4 grid grid-cols-2 gap-2.5">
-          <button
-            type="button"
-            onClick={handleCopyLink}
-            className="flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 text-xs font-semibold text-slate-800 transition hover:bg-slate-50"
-          >
-            {copied ? (
-              <>
-                <Check className="h-3.5 w-3.5 text-emerald-600" />
-                Kopyalandı
-              </>
-            ) : (
-              <>
-                <Copy className="h-3.5 w-3.5" />
-                Linki Kopyala
-              </>
-            )}
-          </button>
-
-          <button
-            type="button"
-            onClick={onOpenBidderView}
-            className="flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 text-xs font-semibold text-slate-800 transition hover:bg-slate-50"
-          >
-            <Eye className="h-3.5 w-3.5" />
-            Katılımcı Ekranı
-          </button>
-        </div>
-
-        <div className="mt-2.5 grid grid-cols-1 gap-2 sm:grid-cols-2">
-          <button
-            type="button"
-            onClick={onStartDemoWar}
-            disabled={warRunning || busy}
-            className="flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl bg-monad-600 px-3 text-xs font-semibold text-white transition hover:bg-monad-500 disabled:opacity-45"
-          >
-            <Play className="h-3.5 w-3.5 fill-current" />
-            {warRunning ? 'Yarış sürüyor...' : 'Canlı Yarışı Başlat'}
-          </button>
-
-          {isLive && snapshot.mode === 'mock' ? (
-            <button
-              type="button"
-              onClick={onEndAuctionNow}
-              className="flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl border border-red-200 bg-red-50 px-3 text-xs font-semibold text-red-700 transition hover:bg-red-100"
-            >
-              <Square className="h-3.5 w-3.5 fill-current" />
-              Müzayedeyi Bitir
-            </button>
-          ) : (
-            <button
-              type="button"
-              onClick={onResetDemo}
-              className="flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl border border-slate-200 bg-slate-50 px-3 text-xs font-semibold text-slate-700 transition hover:bg-slate-100"
-            >
-              <RotateCcw className="h-3.5 w-3.5" />
-              Demoyu Sıfırla
-            </button>
-          )}
-        </div>
-
-        {warStepLabel && (
-          <p className="mt-3 text-center text-xs font-medium text-monad-600">{warStepLabel}</p>
-        )}
-
-        {/* Quick syndicate toggle for active mock auction */}
-        <div className="mt-4 flex items-center justify-between border-t border-slate-100 pt-3.5">
-          <span className="text-xs font-medium text-slate-600">
-            Mevcut müzayedede ortaklık izni
-          </span>
-          <button
-            type="button"
-            onClick={() => onToggleAllowSyndicate(!snapshot.allowSyndicate)}
-            disabled={snapshot.mode === 'live' && snapshot.bidCount > 0}
-            className="flex items-center gap-2 text-xs font-semibold text-slate-900 disabled:opacity-45"
-          >
-            <span
-              className={`relative inline-flex h-5 w-9 shrink-0 rounded-full transition ${
-                snapshot.allowSyndicate ? 'bg-monad-600' : 'bg-slate-300'
-              }`}
-            >
-              <span
-                className={`inline-block h-4 w-4 translate-y-0.5 rounded-full bg-white shadow-sm transition ${
-                  snapshot.allowSyndicate ? 'translate-x-4' : 'translate-x-0.5'
-                }`}
-              />
-            </span>
-            <span>{snapshot.allowSyndicate ? 'Açık' : 'Kapalı'}</span>
-          </button>
-        </div>
-      </section>
-
-      {/* Start New Auction Form */}
+      {/* Start New Auction Form (FIRST for clear workflow) */}
       <form
         onSubmit={handleCreateSubmit}
         className="rounded-3xl border border-slate-200 bg-white p-5 sm:p-6"
       >
-        <h2 className="font-display text-lg font-bold text-slate-950">
+        <h1 className="font-display text-lg font-bold text-slate-950">
           Yeni Açık Artırma Başlat
-        </h2>
+        </h1>
         <p className="mt-1 text-xs text-slate-500">
-          Başlattığınız açık artırma katılımcı ekranında anında görünür.
+          Başlattığınız açık artırma katılımcı ekranında otomatik görünür.
         </p>
 
         <div className="mt-4 space-y-4">
@@ -381,6 +258,140 @@ export function HostPanel({
           </button>
         </div>
       </form>
+
+      {/* Active Auction Control Card */}
+      <section className="rounded-3xl border border-slate-200 bg-white p-5 sm:p-6">
+        <div className="flex items-start justify-between gap-3">
+          <div className="min-w-0">
+            <p className="text-xs font-medium text-slate-500">
+              Aktif Müzayede #{snapshot.auctionId} · {isLive ? 'Devam ediyor' : 'Bitti'}
+            </p>
+            <h2 className="mt-0.5 truncate font-display text-lg font-bold text-slate-950">
+              {snapshot.title}
+            </h2>
+          </div>
+          <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-slate-100 px-2.5 py-1 font-mono text-xs font-semibold text-slate-800 tabular-nums">
+            <Clock className="h-3.5 w-3.5" />
+            {isLive ? formatCountdown(snapshot.remainingSec) : 'Bitti'}
+          </span>
+        </div>
+
+        <div className="mt-4 flex items-baseline justify-between rounded-2xl bg-slate-50 px-4 py-3.5">
+          <div>
+            <p className="text-[11px] font-medium text-slate-500">En Yüksek Teklif</p>
+            <p className="font-display text-3xl font-bold text-slate-950 tabular-nums">
+              {snapshot.highestBidMon}{' '}
+              <span className="font-mono text-sm font-semibold text-slate-400">MON</span>
+            </p>
+          </div>
+          <div className="text-right">
+            <p className="text-[11px] font-medium text-slate-500">Toplam</p>
+            <p className="font-mono text-lg font-bold text-slate-900">{snapshot.bidCount} teklif</p>
+          </div>
+        </div>
+
+        <div className="mt-4 grid grid-cols-2 gap-2.5">
+          <button
+            type="button"
+            onClick={handleCopyLink}
+            className="flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 text-xs font-semibold text-slate-800 transition hover:bg-slate-50"
+          >
+            {copied ? (
+              <>
+                <Check className="h-3.5 w-3.5 text-emerald-600" />
+                Kopyalandı
+              </>
+            ) : (
+              <>
+                <Copy className="h-3.5 w-3.5" />
+                Linki Kopyala
+              </>
+            )}
+          </button>
+
+          <button
+            type="button"
+            onClick={onOpenBidderView}
+            className="flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 text-xs font-semibold text-slate-800 transition hover:bg-slate-50"
+          >
+            <Eye className="h-3.5 w-3.5" />
+            Katılımcı Ekranı
+          </button>
+        </div>
+
+        {/* Optional Bot Test Action with clear explanation */}
+        <div className="mt-3 rounded-2xl border border-slate-200 bg-slate-50 p-3.5">
+          <button
+            type="button"
+            onClick={onStartDemoWar}
+            disabled={warRunning || busy || !isLive}
+            className="flex min-h-[44px] w-full items-center justify-center gap-1.5 rounded-xl bg-monad-600 px-3 text-xs font-semibold text-white transition hover:bg-monad-500 disabled:opacity-45"
+          >
+            <Play className="h-3.5 w-3.5 fill-current" />
+            {warRunning ? 'Bot yarışı sürüyor...' : '4 Botla Test Yarışı Başlat'}
+          </button>
+          <p className="mt-2 text-[11px] leading-relaxed text-slate-500">
+            Yalnızca demo/test için 4 sanal botun art arda teklif verip ortaklık kurmasını sağlar.
+            Gerçek katılımcılar teklif verecekse buna basmanıza gerek yok.
+          </p>
+        </div>
+
+        {warStepLabel && (
+          <p className="mt-3 text-center text-xs font-medium text-monad-600">{warStepLabel}</p>
+        )}
+
+        {/* Mock-only end/reset controls */}
+        {!isRealLiveMode && (
+          <div className="mt-3">
+            {isLive ? (
+              <button
+                type="button"
+                onClick={onEndAuctionNow}
+                className="flex min-h-[42px] w-full items-center justify-center gap-1.5 rounded-xl border border-red-200 bg-red-50 px-3 text-xs font-semibold text-red-700 transition hover:bg-red-100"
+              >
+                <Square className="h-3.5 w-3.5 fill-current" />
+                Müzayedeyi Bitir
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={onResetDemo}
+                className="flex min-h-[42px] w-full items-center justify-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 text-xs font-semibold text-slate-700 transition hover:bg-slate-50"
+              >
+                <RotateCcw className="h-3.5 w-3.5" />
+                Demoyu Sıfırla
+              </button>
+            )}
+          </div>
+        )}
+
+        {/* Quick syndicate toggle for active mock auction */}
+        {!isRealLiveMode && (
+          <div className="mt-4 flex items-center justify-between border-t border-slate-100 pt-3.5">
+            <span className="text-xs font-medium text-slate-600">
+              Mevcut müzayedede ortaklık izni
+            </span>
+            <button
+              type="button"
+              onClick={() => onToggleAllowSyndicate(!snapshot.allowSyndicate)}
+              className="flex items-center gap-2 text-xs font-semibold text-slate-900"
+            >
+              <span
+                className={`relative inline-flex h-5 w-9 shrink-0 rounded-full transition ${
+                  snapshot.allowSyndicate ? 'bg-monad-600' : 'bg-slate-300'
+                }`}
+              >
+                <span
+                  className={`inline-block h-4 w-4 translate-y-0.5 rounded-full bg-white shadow-sm transition ${
+                    snapshot.allowSyndicate ? 'translate-x-4' : 'translate-x-0.5'
+                  }`}
+                />
+              </span>
+              <span>{snapshot.allowSyndicate ? 'Açık' : 'Kapalı'}</span>
+            </button>
+          </div>
+        )}
+      </section>
 
       <div className="text-center">
         <button

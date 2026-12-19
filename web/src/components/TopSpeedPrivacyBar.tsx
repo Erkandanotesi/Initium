@@ -1,16 +1,20 @@
-import { Shield } from 'lucide-react';
+import { RefreshCw, Shield } from 'lucide-react';
 import type { AuctionMode } from '../types/initium';
 
 interface TopSpeedPrivacyBarProps {
   mode: AuctionMode;
   isHostView?: boolean;
   onSwitchView?: (path: string) => void;
+  onRefresh?: () => void;
+  refreshing?: boolean;
 }
 
 export function TopSpeedPrivacyBar({
   mode,
   isHostView = false,
   onSwitchView,
+  onRefresh,
+  refreshing = false,
 }: TopSpeedPrivacyBarProps) {
   return (
     <header className="sticky top-0 z-40 border-b border-slate-100 bg-white/95 backdrop-blur-md">
@@ -29,7 +33,7 @@ export function TopSpeedPrivacyBar({
           </div>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-1.5">
           {mode === 'live' && (
             <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-50 px-2.5 py-1 text-[11px] font-semibold text-emerald-700">
               <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
@@ -47,6 +51,19 @@ export function TopSpeedPrivacyBar({
               <span className="h-1.5 w-1.5 rounded-full bg-amber-500" />
               Demo
             </span>
+          )}
+
+          {!isHostView && mode === 'live' && onRefresh && (
+            <button
+              type="button"
+              onClick={onRefresh}
+              disabled={refreshing}
+              className="inline-flex h-8 w-8 items-center justify-center rounded-full text-slate-500 transition hover:bg-slate-100 hover:text-slate-900 disabled:opacity-50"
+              title="Durumu yenile"
+              aria-label="Durumu yenile"
+            >
+              <RefreshCw className={`h-3.5 w-3.5 ${refreshing ? 'animate-spin' : ''}`} />
+            </button>
           )}
 
           {isHostView && onSwitchView && (
