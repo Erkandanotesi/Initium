@@ -1,0 +1,396 @@
+import { useState } from 'react';
+import {
+  ArrowLeft,
+  Check,
+  Clock,
+  Copy,
+  Eye,
+  Lock,
+  Play,
+  RotateCcw,
+  Square,
+} from 'lucide-react';
+import type { AuctionSnapshot, CreateAuctionInput } from '../types/initium';
+
+interface HostPanelProps {
+  snapshot: AuctionSnapshot;
+  unlocked: boolean;
+  onUnlock: (key: string) => boolean;
+  onLock: () => void;
+  onCreateAuction: (input: CreateAuctionInput) => Promise<void>;
+  onToggleAllowSyndicate: (next: boolean) => void;
+  onStartDemoWar: () => void;
+  warRunning: boolean;
+  warStepLabel: string | null;
+  onEndAuctionNow: () => void;
+  onResetDemo: () => void;
+  onOpenBidderView: () => void;
+  busy: boolean;
+}
+
+const DURATION_OPTIONS = [
+  { label: '30 sn', value: 30 },
+  { label: '60 sn', value: 60 },
+  { label: '120 sn', value: 120 },
+  { label: '300 sn', value: 300 },
+];
+
+function formatCountdown(sec: number): string {
+  const safe = Math.max(0, Math.floor(sec));
+  const m = Math.floor(safe / 60);
+  const s = safe % 60;
+  return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
+}
+
+export function HostPanel({
+  snapshot,
+  unlocked,
+  onUnlock,
+  onLock,
+  onCreateAuction,
+  onToggleAllowSyndicate,
+  onStartDemoWar,
+  warRunning,
+  warStepLabel,
+  onEndAuctionNow,
+  onResetDemo,
+  onOpenBidderView,
+  busy,
+}: HostPanelProps) {
+  const [keyInput, setKeyInput] = useState('');
+  const [keyError, setKeyError] = useState<string | null>(null);
+  const [copied, setCopied] = useState(false);
+
+  // Create auction form state
+  const [title, setTitle] = useState('Nadir Genesis Sanat Eseri #02');
+  const [startPriceMon, setStartPriceMon] = useState('0.10');
+  const [minIncrementMon, setMinIncrementMon] = useState('0.05');
+  const [durationSec, setDurationSec] = useState(60);
+  const [allowSyndicate, setAllowSyndicate] = useState(true);
+
+  const handleLogin = (e: React.FormEvent) => {
+    e.preventDefault();
+    const ok = onUnlock(keyInput.trim());
+    if (ok) {
+      setKeyError(null);
+      setKeyInput('');
+    } else {
+      setKeyError('Yönetici anahtarı hatalı.');
+    }
+  };
+
+  const handleCopyLink = async () => {
+    const url = `${window.location.origin}/`;
+    try {
+      await navigator.clipboard.writeText(url);
+      setCopied(true);
+      window.setTimeout(() => setCopied(false), 2000);
+    } catch {
+      setCopied(false);
+    }
+  };
+
+  const handleCreateSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    await onCreateAuction({
+      title: title.trim() || 'Yeni Müzayede',
+      startPriceMon,
+      minIncrementMon,
+      durationSec,
+      antiSnipeWindowSec: 10,
+      allowSyndicate,
+    });
+  };
+
+  if (!unlocked) {
+    return (
+      <section className="mx-auto max-w-sm rounded-3xl border border-slate-200 bg-white p-6">
+        <div className="flex h-11 w-11 items-center justify-center rounded-2xl bg-slate-100 text-slate-900">
+          <Lock className="h-5 w-5" />
+        </div>
+        <h1 className="mt-4 font-display text-xl font-bold text-slate-950">Yönetici Girişi</h1>
+        <p className="mt-1 text-xs leading-relaxed text-slate-500">
+          Açık artırma başlatmak ve yönetmek için yönetici anahtarınızı girin.
+        </p>
+
+        <form onSubmit={handleLogin} className="mt-5 space-y-3">
+          <input
+            type="password"
+            value={keyInput}
+            onChange={(e) => {
+              setKeyInput(e.target.value);
+              if (keyError) setKeyError(null);
+            }}
+            placeholder="Yönetici anahtarı"
+            aria-label="Yönetici anahtarı"
+            required
+            className="h-12 w-full rounded-xl border border-slate-300 bg-white px-4 text-sm text-slate-950 outline-none transition focus:border-slate-950"
+          />
+          {keyError && <p className="text-xs font-medium text-red-600">{keyError}</p>}
+          <button
+            type="submit"
+            className="h-12 w-full rounded-xl bg-slate-950 text-sm font-semibold text-white transition hover:bg-slate-800"
+          >
+            Giriş Yap
+          </button>
+        </form>
+
+        <button
+          type="button"
+          onClick={onOpenBidderView}
+          className="mt-5 inline-flex w-full items-center justify-center gap-1.5 text-xs font-medium text-slate-500 transition hover:text-slate-900"
+        >
+          <ArrowLeft className="h-3.5 w-3.5" />
+          Katılımcı ekranına dön
+        </button>
+      </section>
+    );
+  }
+
+  const isLive = snapshot.status === 'LIVE';
+
+  return (
+    <div className="space-y-4">
+      {/* Active Auction Control Card */}
+      <section className="rounded-3xl border border-slate-200 bg-white p-5 sm:p-6">
+        <div className="flex items-start justify-between gap-3">
+          <div className="min-w-0">
+            <p className="text-xs font-medium text-slate-500">
+              Aktif Müzayede · {isLive ? 'Devam ediyor' : 'Bitti'}
+            </p>
+            <h1 className="mt-0.5 truncate font-display text-lg font-bold text-slate-950">
+              {snapshot.title}
+            </h1>
+          </div>
+          <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-slate-100 px-2.5 py-1 font-mono text-xs font-semibold text-slate-800 tabular-nums">
+            <Clock className="h-3.5 w-3.5" />
+            {isLive ? formatCountdown(snapshot.remainingSec) : 'Bitti'}
+          </span>
+        </div>
+
+        <div className="mt-4 flex items-baseline justify-between rounded-2xl bg-slate-50 px-4 py-3.5">
+          <div>
+            <p className="text-[11px] font-medium text-slate-500">En Yüksek Teklif</p>
+            <p className="font-display text-3xl font-bold text-slate-950 tabular-nums">
+              {snapshot.highestBidMon}{' '}
+              <span className="font-mono text-sm font-semibold text-slate-400">MON</span>
+            </p>
+          </div>
+          <div className="text-right">
+            <p className="text-[11px] font-medium text-slate-500">Toplam</p>
+            <p className="font-mono text-lg font-bold text-slate-900">{snapshot.bidCount} teklif</p>
+          </div>
+        </div>
+
+        <div className="mt-4 grid grid-cols-2 gap-2.5">
+          <button
+            type="button"
+            onClick={handleCopyLink}
+            className="flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 text-xs font-semibold text-slate-800 transition hover:bg-slate-50"
+          >
+            {copied ? (
+              <>
+                <Check className="h-3.5 w-3.5 text-emerald-600" />
+                Kopyalandı
+              </>
+            ) : (
+              <>
+                <Copy className="h-3.5 w-3.5" />
+                Linki Kopyala
+              </>
+            )}
+          </button>
+
+          <button
+            type="button"
+            onClick={onOpenBidderView}
+            className="flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 text-xs font-semibold text-slate-800 transition hover:bg-slate-50"
+          >
+            <Eye className="h-3.5 w-3.5" />
+            Katılımcı Ekranı
+          </button>
+        </div>
+
+        <div className="mt-2.5 grid grid-cols-1 gap-2 sm:grid-cols-2">
+          <button
+            type="button"
+            onClick={onStartDemoWar}
+            disabled={warRunning || busy}
+            className="flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl bg-monad-600 px-3 text-xs font-semibold text-white transition hover:bg-monad-500 disabled:opacity-45"
+          >
+            <Play className="h-3.5 w-3.5 fill-current" />
+            {warRunning ? 'Yarış sürüyor...' : 'Canlı Yarışı Başlat'}
+          </button>
+
+          {isLive && snapshot.mode === 'mock' ? (
+            <button
+              type="button"
+              onClick={onEndAuctionNow}
+              className="flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl border border-red-200 bg-red-50 px-3 text-xs font-semibold text-red-700 transition hover:bg-red-100"
+            >
+              <Square className="h-3.5 w-3.5 fill-current" />
+              Müzayedeyi Bitir
+            </button>
+          ) : (
+            <button
+              type="button"
+              onClick={onResetDemo}
+              className="flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl border border-slate-200 bg-slate-50 px-3 text-xs font-semibold text-slate-700 transition hover:bg-slate-100"
+            >
+              <RotateCcw className="h-3.5 w-3.5" />
+              Demoyu Sıfırla
+            </button>
+          )}
+        </div>
+
+        {warStepLabel && (
+          <p className="mt-3 text-center text-xs font-medium text-monad-600">{warStepLabel}</p>
+        )}
+
+        {/* Quick syndicate toggle for active mock auction */}
+        <div className="mt-4 flex items-center justify-between border-t border-slate-100 pt-3.5">
+          <span className="text-xs font-medium text-slate-600">
+            Mevcut müzayedede ortaklık izni
+          </span>
+          <button
+            type="button"
+            onClick={() => onToggleAllowSyndicate(!snapshot.allowSyndicate)}
+            disabled={snapshot.mode === 'live' && snapshot.bidCount > 0}
+            className="flex items-center gap-2 text-xs font-semibold text-slate-900 disabled:opacity-45"
+          >
+            <span
+              className={`relative inline-flex h-5 w-9 shrink-0 rounded-full transition ${
+                snapshot.allowSyndicate ? 'bg-monad-600' : 'bg-slate-300'
+              }`}
+            >
+              <span
+                className={`inline-block h-4 w-4 translate-y-0.5 rounded-full bg-white shadow-sm transition ${
+                  snapshot.allowSyndicate ? 'translate-x-4' : 'translate-x-0.5'
+                }`}
+              />
+            </span>
+            <span>{snapshot.allowSyndicate ? 'Açık' : 'Kapalı'}</span>
+          </button>
+        </div>
+      </section>
+
+      {/* Start New Auction Form */}
+      <form
+        onSubmit={handleCreateSubmit}
+        className="rounded-3xl border border-slate-200 bg-white p-5 sm:p-6"
+      >
+        <h2 className="font-display text-lg font-bold text-slate-950">
+          Yeni Açık Artırma Başlat
+        </h2>
+        <p className="mt-1 text-xs text-slate-500">
+          Başlattığınız açık artırma katılımcı ekranında anında görünür.
+        </p>
+
+        <div className="mt-4 space-y-4">
+          <div>
+            <label className="mb-1.5 block text-xs font-semibold text-slate-700">Eser Adı</label>
+            <input
+              type="text"
+              required
+              value={title}
+              onChange={(e) => setTitle(e.target.value)}
+              className="h-12 w-full rounded-xl border border-slate-300 bg-white px-3.5 text-sm font-medium text-slate-950 outline-none focus:border-slate-950"
+            />
+          </div>
+
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <label className="mb-1.5 block text-xs font-semibold text-slate-700">
+                Başlangıç (MON)
+              </label>
+              <input
+                type="number"
+                inputMode="decimal"
+                step="0.01"
+                min="0.01"
+                required
+                value={startPriceMon}
+                onChange={(e) => setStartPriceMon(e.target.value)}
+                className="h-12 w-full rounded-xl border border-slate-300 bg-white px-3.5 font-mono text-sm font-bold text-slate-950 outline-none focus:border-slate-950"
+              />
+            </div>
+            <div>
+              <label className="mb-1.5 block text-xs font-semibold text-slate-700">
+                Min Artış (MON)
+              </label>
+              <input
+                type="number"
+                inputMode="decimal"
+                step="0.01"
+                min="0.01"
+                required
+                value={minIncrementMon}
+                onChange={(e) => setMinIncrementMon(e.target.value)}
+                className="h-12 w-full rounded-xl border border-slate-300 bg-white px-3.5 font-mono text-sm font-bold text-slate-950 outline-none focus:border-slate-950"
+              />
+            </div>
+          </div>
+
+          <div>
+            <label className="mb-1.5 block text-xs font-semibold text-slate-700">Süre</label>
+            <div className="grid grid-cols-4 gap-2">
+              {DURATION_OPTIONS.map((opt) => (
+                <button
+                  key={opt.value}
+                  type="button"
+                  onClick={() => setDurationSec(opt.value)}
+                  className={`min-h-[40px] rounded-xl border text-xs font-semibold transition ${
+                    durationSec === opt.value
+                      ? 'border-slate-950 bg-slate-950 text-white'
+                      : 'border-slate-200 bg-white text-slate-700 hover:border-slate-300'
+                  }`}
+                >
+                  {opt.label}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div className="flex items-center justify-between rounded-2xl bg-slate-50 px-4 py-3">
+            <div>
+              <p className="text-xs font-semibold text-slate-900">Ortaklık izni</p>
+              <p className="text-[11px] text-slate-500">Katılımcılar ortak teklif verebilsin</p>
+            </div>
+            <button
+              type="button"
+              onClick={() => setAllowSyndicate((v) => !v)}
+              className={`relative inline-flex h-6 w-11 shrink-0 rounded-full transition ${
+                allowSyndicate ? 'bg-monad-600' : 'bg-slate-300'
+              }`}
+              aria-label="Ortaklık iznini değiştir"
+            >
+              <span
+                className={`inline-block h-5 w-5 translate-y-0.5 rounded-full bg-white shadow-sm transition ${
+                  allowSyndicate ? 'translate-x-5' : 'translate-x-0.5'
+                }`}
+              />
+            </button>
+          </div>
+
+          <button
+            type="submit"
+            disabled={busy}
+            className="h-12 w-full rounded-xl bg-slate-950 text-sm font-semibold text-white transition hover:bg-slate-800 disabled:opacity-45"
+          >
+            {busy ? 'Başlatılıyor...' : 'Açık Artırmayı Başlat'}
+          </button>
+        </div>
+      </form>
+
+      <div className="text-center">
+        <button
+          type="button"
+          onClick={onLock}
+          className="text-xs font-medium text-slate-400 transition hover:text-slate-700"
+        >
+          Yönetici oturumunu kilitle
+        </button>
+      </div>
+    </div>
+  );
+}
