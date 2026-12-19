@@ -2,10 +2,13 @@ import { useEffect, useRef, useState } from 'react';
 import { Clock, Eye, EyeOff, Lock, RefreshCw, Sparkles, Users } from 'lucide-react';
 import type { AuctionSnapshot, EphemeralIdentity, SyndicateRecord } from '../types/initium';
 import { formatMon, getMinNextBid, parseMon } from '../lib/mockEngine';
+import { MAX_PARTICIPANT_BUDGET_MON } from '../lib/budget';
 
 interface HeroDuelSectionProps {
   snapshot: AuctionSnapshot;
   identity: EphemeralIdentity;
+  remainingBudgetMon: number;
+  availableForSingleBidMon: number;
   hideIdentity: boolean;
   onToggleHideIdentity: (next: boolean) => void;
   publicAlias: string;
@@ -34,6 +37,8 @@ export function friendlyTag(raw: string | null | undefined): string {
 export function HeroDuelSection({
   snapshot,
   identity,
+  remainingBudgetMon,
+  availableForSingleBidMon,
   hideIdentity,
   onToggleHideIdentity,
   publicAlias,
@@ -71,10 +76,13 @@ export function HeroDuelSection({
   );
 
   const presets = [minNextBid, minNextBid + 0.05, minNextBid + 0.1];
+  const bidNum = parseMon(bidInput);
+  const exceedsBudget = bidNum > availableForSingleBidMon + 1e-9;
+  const minExceedsBudget = minNextBid > availableForSingleBidMon + 1e-9;
 
   const handleSubmitBid = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!isLive || busy) return;
+    if (!isLive || busy || exceedsBudget) return;
     await onPlaceBid(bidInput);
   };
 
@@ -164,19 +172,30 @@ export function HeroDuelSection({
         </div>
       )}
 
+      {/* Participant Budget Line */}
+      {isLive && (
+        <div className="mb-2.5 flex items-center justify-between text-[11px] font-medium text-slate-500">
+          <span>Tekil bütçen</span>
+          <span className="font-mono font-semibold text-slate-900">
+            {formatMon(remainingBudgetMon)} / {formatMon(MAX_PARTICIPANT_BUDGET_MON)} MON
+          </span>
+        </div>
+      )}
+
       {/* Quick Presets */}
       <div className="grid grid-cols-3 gap-2">
         {presets.map((val) => {
           const formatted = formatMon(val);
           const active = parseMon(bidInput).toFixed(2) === formatted;
+          const overCap = val > availableForSingleBidMon + 1e-9;
           return (
             <button
               key={formatted}
               type="button"
-              disabled={!isLive || busy}
+              disabled={!isLive || busy || overCap}
               onClick={() => setBidInput(formatted)}
               className={`min-h-[42px] rounded-xl border font-mono text-xs font-semibold transition disabled:opacity-40 ${
-                active
+                active && !overCap
                   ? 'border-slate-950 bg-slate-950 text-white'
                   : 'border-slate-200 bg-white text-slate-700 hover:border-slate-300'
               }`}
@@ -195,11 +214,16 @@ export function HeroDuelSection({
             inputMode="decimal"
             step="0.01"
             min={minNextBid}
+            max={availableForSingleBidMon}
             value={bidInput}
             onChange={(e) => setBidInput(e.target.value)}
             disabled={!isLive || busy}
             aria-label="Teklif tutarı"
-            className="h-12 w-full rounded-xl border border-slate-300 bg-white pl-4 pr-14 font-mono text-base font-bold text-slate-950 outline-none transition focus:border-slate-950 disabled:bg-slate-50 disabled:opacity-50"
+            className={`h-12 w-full rounded-xl border bg-white pl-4 pr-14 font-mono text-base font-bold text-slate-950 outline-none transition disabled:bg-slate-50 disabled:opacity-50 ${
+              exceedsBudget
+                ? 'border-amber-400 focus:border-amber-500'
+                : 'border-slate-300 focus:border-slate-950'
+            }`}
             placeholder={formatMon(minNextBid)}
           />
           <span className="pointer-events-none absolute right-4 top-1/2 -translate-y-1/2 font-mono text-xs font-semibold text-slate-400">
@@ -207,9 +231,16 @@ export function HeroDuelSection({
           </span>
         </div>
 
+        {(exceedsBudget || minExceedsBudget) && isLive && (
+          <p className="rounded-xl bg-amber-50 px-3 py-2 text-[11px] font-medium text-amber-900">
+            Tekil bütçe sınırın {formatMon(MAX_PARTICIPANT_BUDGET_MON)} MON — daha yüksek teklif
+            için aşağıdan <strong>Ortak Teklif</strong> kurabilirsin.
+          </p>
+        )}
+
         <button
           type="submit"
-          disabled={!isLive || busy || parseMon(bidInput) + 1e-9 < minNextBid}
+          disabled={!isLive || busy || exceedsBudget || bidNum + 1e-9 < minNextBid}
           className="flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-slate-950 px-5 text-sm font-semibold text-white transition hover:bg-slate-800 disabled:cursor-not-allowed disabled:opacity-40"
         >
           {hideIdentity ? <Lock className="h-4 w-4" /> : <Eye className="h-4 w-4" />}

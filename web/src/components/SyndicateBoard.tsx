@@ -2,11 +2,14 @@ import { useState } from 'react';
 import { EyeOff, Lock, Plus, Sparkles, UserPlus, Wallet } from 'lucide-react';
 import type { AuctionSnapshot, EphemeralIdentity, SyndicateRecord } from '../types/initium';
 import { formatMon, getMinNextBid, parseMon } from '../lib/mockEngine';
+import { MAX_PARTICIPANT_BUDGET_MON } from '../lib/budget';
 import { friendlyTag } from './HeroDuelSection';
 
 interface SyndicateBoardProps {
   snapshot: AuctionSnapshot;
   identity: EphemeralIdentity;
+  remainingBudgetMon: number;
+  myOnChainTags: string[];
   onCreateListing: (creatorAmountMon: string, neededAmountMon: string) => Promise<void>;
   onJoinListing: (syndicateId: number) => Promise<void>;
   onPlaceSyndicateBid: (
@@ -24,6 +27,8 @@ type SyndicateSubTab = 'open' | 'active' | 'create';
 export function SyndicateBoard({
   snapshot,
   identity,
+  remainingBudgetMon,
+  myOnChainTags,
   onCreateListing,
   onJoinListing,
   onPlaceSyndicateBid,
@@ -117,7 +122,11 @@ export function SyndicateBoard({
               </div>
             ) : (
               openListings.map((listing) => {
-                const isMine = listing.creatorTag === identity.bidderTag;
+                const creatorLower = listing.creatorTag.trim().toLowerCase();
+                const isMine =
+                  creatorLower === identity.bidderTag.trim().toLowerCase() ||
+                  myOnChainTags.includes(creatorLower);
+                const overBudget = parseMon(listing.neededAmountMon) > remainingBudgetMon + 1e-9;
                 return (
                   <div
                     key={listing.syndicateId}
@@ -161,11 +170,15 @@ export function SyndicateBoard({
                           await onJoinListing(listing.syndicateId);
                           setSubTab('active');
                         }}
-                        disabled={!snapshot.allowSyndicate || !isLive || busy || isMine}
+                        disabled={!snapshot.allowSyndicate || !isLive || busy || isMine || overBudget}
                         className="flex min-h-[46px] flex-1 items-center justify-center gap-2 rounded-xl bg-monad-600 px-4 text-sm font-semibold text-white transition hover:bg-monad-500 disabled:opacity-45"
                       >
                         <UserPlus className="h-4 w-4" />
-                        {isMine ? 'Senin ilanın' : 'Ortak Ol'}
+                        {isMine
+                          ? 'Senin ilanın'
+                          : overBudget
+                            ? 'Bütçen yetersiz'
+                            : 'Ortak Ol'}
                       </button>
                       {isMine && (
                         <button
@@ -205,9 +218,10 @@ export function SyndicateBoard({
                   syn.status === 'CANCELLED' ||
                   isWithdrawn ||
                   (!isLive && !isWinner && Boolean(syn.syndicateTag));
+                const poolNum = parseMon(syn.totalPoolMon);
                 const defaultBidVal =
                   jointBidInputs[syn.syndicateId] ??
-                  formatMon(Math.max(minNextBid, parseMon(syn.totalPoolMon)));
+                  formatMon(poolNum >= minNextBid ? poolNum : minNextBid);
                 const topUpVal = topUpInputs[syn.syndicateId] ?? '';
                 const showTopUp = Boolean(showTopUpFor[syn.syndicateId]);
 
@@ -296,7 +310,8 @@ export function SyndicateBoard({
                               inputMode="decimal"
                               step="0.01"
                               min="0"
-                              placeholder="Havuza eklenecek tutar (MON)"
+                              max={remainingBudgetMon}
+                              placeholder={`Havuza ekle (max ${formatMon(remainingBudgetMon)} MON)`}
                               value={topUpVal}
                               onChange={(e) =>
                                 setTopUpInputs((prev) => ({
@@ -369,13 +384,14 @@ export function SyndicateBoard({
             <div className="grid grid-cols-2 gap-3">
               <div>
                 <label className="mb-1.5 block text-xs font-semibold text-slate-700">
-                  Benim Payım
+                  Benim Payım (max {formatMon(remainingBudgetMon)})
                 </label>
                 <input
                   type="number"
                   inputMode="decimal"
                   step="0.01"
                   min="0.01"
+                  max={remainingBudgetMon}
                   value={creatorAmt}
                   onChange={(e) => setCreatorAmt(e.target.value)}
                   disabled={!snapshot.allowSyndicate || !isLive || busy}
@@ -384,13 +400,14 @@ export function SyndicateBoard({
               </div>
               <div>
                 <label className="mb-1.5 block text-xs font-semibold text-slate-700">
-                  Aradığım Pay
+                  Aradığım Pay (max {formatMon(MAX_PARTICIPANT_BUDGET_MON)})
                 </label>
                 <input
                   type="number"
                   inputMode="decimal"
                   step="0.01"
                   min="0.01"
+                  max={MAX_PARTICIPANT_BUDGET_MON}
                   value={neededAmt}
                   onChange={(e) => setNeededAmt(e.target.value)}
                   disabled={!snapshot.allowSyndicate || !isLive || busy}
@@ -398,6 +415,12 @@ export function SyndicateBoard({
                 />
               </div>
             </div>
+
+            {previewCreator > remainingBudgetMon + 1e-9 && (
+              <p className="rounded-xl bg-amber-50 px-3 py-2 text-[11px] font-medium text-amber-900">
+                Kendi payın kalan bütçeni ({formatMon(remainingBudgetMon)} MON) aşamaz.
+              </p>
+            )}
 
             <div className="rounded-xl bg-slate-50 p-3.5">
               <div className="flex items-center justify-between text-xs text-slate-600">
@@ -429,7 +452,9 @@ export function SyndicateBoard({
                 !isLive ||
                 busy ||
                 previewCreator <= 0 ||
-                previewNeeded <= 0
+                previewNeeded <= 0 ||
+                previewCreator > remainingBudgetMon + 1e-9 ||
+                previewNeeded > MAX_PARTICIPANT_BUDGET_MON + 1e-9
               }
               className="flex min-h-[48px] w-full items-center justify-center rounded-xl bg-slate-950 px-5 text-sm font-semibold text-white transition hover:bg-slate-800 disabled:opacity-45"
             >

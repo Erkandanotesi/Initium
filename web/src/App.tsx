@@ -12,14 +12,22 @@ import {
   signEphemeralAction,
 } from './lib/ephemeralWallet';
 import {
+  MAX_PARTICIPANT_BUDGET_MON,
+  addMyTagForAuction,
+  computeParticipantBudget,
+  loadMyTagsForAuction,
+} from './lib/budget';
+import {
   SHARED_MOCK_STORAGE_KEY,
   buildMockDemoWarSteps,
   clearSharedMockSnapshot,
   createMockAuction,
   finalizeMockAuctionNow,
+  formatMon,
   getInitialMockSnapshot,
   getRecordedReplaySnapshot,
   loadSharedMockSnapshot,
+  parseMon,
   saveSharedMockSnapshot,
   toggleMockAllowSyndicate,
 } from './lib/mockEngine';
@@ -103,6 +111,7 @@ export default function App() {
   const [identity, setIdentity] = useState<EphemeralIdentity>(() =>
     loadOrCreateEphemeralIdentity(1),
   );
+  const [myOnChainTags, setMyOnChainTags] = useState<string[]>(() => loadMyTagsForAuction(1));
   const [hideIdentity, setHideIdentity] = useState(true);
   const [publicAlias, setPublicAlias] = useState('');
   const [walletBalanceMon, setWalletBalanceMon] = useState<string | null>(null);
@@ -453,7 +462,21 @@ export default function App() {
     });
   };
 
+  // Keep session's on-chain tags aligned with the active auction
+  useEffect(() => {
+    setMyOnChainTags(loadMyTagsForAuction(snapshot.auctionId));
+  }, [snapshot.auctionId]);
+
+  const budgetState = computeParticipantBudget(snapshot, identity.bidderTag, myOnChainTags);
+
   const handlePlaceBid = async (amountMon: string) => {
+    if (parseMon(amountMon) > budgetState.availableForSingleBidMon + 1e-9) {
+      showToast(
+        'error',
+        `Tekil bütçe sınırın ${formatMon(MAX_PARTICIPANT_BUDGET_MON)} MON. Daha fazlası için ortak teklif kur.`,
+      );
+      return;
+    }
     setBusy(true);
     try {
       const { signed, nextIdentity } = signEphemeralAction(identity, 'PLACE_BID', {
@@ -472,6 +495,7 @@ export default function App() {
         liveBackendReady && snapshot.mode === 'live',
         snapshot,
       );
+      setMyOnChainTags(addMyTagForAuction(res.auction.auctionId, res.bid.bidderTag));
       setSnapshot(res.auction);
       showToast('success', `Teklifiniz alındı: ${res.bid.amountMon} MON`);
     } catch (err) {
@@ -482,6 +506,20 @@ export default function App() {
   };
 
   const handleCreateListing = async (creatorAmountMon: string, neededAmountMon: string) => {
+    if (parseMon(creatorAmountMon) > budgetState.remainingMon + 1e-9) {
+      showToast(
+        'error',
+        `Kalan bütçen (${formatMon(budgetState.remainingMon)} MON) yetersiz.`,
+      );
+      return;
+    }
+    if (parseMon(neededAmountMon) > MAX_PARTICIPANT_BUDGET_MON + 1e-9) {
+      showToast(
+        'error',
+        `Aranan ortak payı en fazla ${formatMon(MAX_PARTICIPANT_BUDGET_MON)} MON olabilir.`,
+      );
+      return;
+    }
     setBusy(true);
     try {
       const { signed, nextIdentity } = signEphemeralAction(
@@ -498,6 +536,7 @@ export default function App() {
         liveBackendReady && snapshot.mode === 'live',
         snapshot,
       );
+      setMyOnChainTags(addMyTagForAuction(res.auction.auctionId, res.syndicate.creatorTag));
       setSnapshot(res.auction);
       showToast('success', 'Ortaklık ilanınız yayınlandı.');
     } catch (err) {
@@ -508,6 +547,14 @@ export default function App() {
   };
 
   const handleJoinListing = async (syndicateId: number) => {
+    const targetListing = snapshot.syndicates.find((s) => s.syndicateId === syndicateId);
+    if (targetListing && parseMon(targetListing.neededAmountMon) > budgetState.remainingMon + 1e-9) {
+      showToast(
+        'error',
+        `Kalan bütçen (${formatMon(budgetState.remainingMon)} MON) bu ilan için yetersiz.`,
+      );
+      return;
+    }
     setBusy(true);
     try {
       const { signed, nextIdentity } = signEphemeralAction(identity, 'JOIN_SYNDICATE', {
@@ -522,6 +569,7 @@ export default function App() {
         liveBackendReady && snapshot.mode === 'live',
         snapshot,
       );
+      setMyOnChainTags(addMyTagForAuction(res.auction.auctionId, res.syndicate.partnerTag));
       setSnapshot(res.auction);
       showToast('success', 'Ortaklık kuruldu.');
     } catch (err) {
@@ -536,6 +584,13 @@ export default function App() {
     bidAmountMon: string,
     topUpMon: string,
   ) => {
+    if (parseMon(topUpMon) > budgetState.remainingMon + 1e-9) {
+      showToast(
+        'error',
+        `Havuza eklenecek tutar kalan bütçeni (${formatMon(budgetState.remainingMon)} MON) aşamaz.`,
+      );
+      return;
+    }
     setBusy(true);
     try {
       const { signed, nextIdentity } = signEphemeralAction(
@@ -772,6 +827,8 @@ export default function App() {
                 <HeroDuelSection
                   snapshot={snapshot}
                   identity={identity}
+                  remainingBudgetMon={budgetState.remainingMon}
+                  availableForSingleBidMon={budgetState.availableForSingleBidMon}
                   hideIdentity={hideIdentity}
                   onToggleHideIdentity={setHideIdentity}
                   publicAlias={publicAlias}
@@ -795,6 +852,8 @@ export default function App() {
                   <SyndicateBoard
                     snapshot={snapshot}
                     identity={identity}
+                    remainingBudgetMon={budgetState.remainingMon}
+                    myOnChainTags={myOnChainTags}
                     onCreateListing={handleCreateListing}
                     onJoinListing={handleJoinListing}
                     onPlaceSyndicateBid={handlePlaceSyndicateBid}
