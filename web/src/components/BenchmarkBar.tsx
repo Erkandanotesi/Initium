@@ -57,7 +57,7 @@ export function BenchmarkBar({
           <div>
             <div className="flex items-center gap-2">
               <span className="font-display text-lg font-bold tracking-tight text-white">
-                MİZAN
+                INITIUM
               </span>
               <span className="rounded bg-monad-500/20 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-monad-300">
                 v1 · MONAD
@@ -73,7 +73,7 @@ export function BenchmarkBar({
         <div className="flex flex-wrap items-center gap-2 rounded-xl border border-obsidian-700 bg-obsidian-900/90 px-3 py-1.5 text-xs">
           <div className="flex items-center gap-1.5 rounded-lg bg-emerald-500/15 px-2.5 py-1 font-semibold text-emerald-300 ring-1 ring-emerald-500/30">
             <Zap className="h-3.5 w-3.5 text-emerald-400" />
-            <span>Mizan (Monad):</span>
+            <span>Initium (Monad):</span>
             <span className="font-mono tabular-nums text-white">
               {mizanTimeLabel} / {mizanCostLabel}
             </span>

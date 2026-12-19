@@ -206,7 +206,7 @@ export function MizanDuelPanel({
           <div className="flex flex-wrap items-center gap-2">
             <span className="inline-flex items-center gap-1.5 rounded-md border border-emerald-500/40 bg-emerald-500/15 px-2 py-0.5 font-mono text-[11px] font-semibold uppercase tracking-wide text-emerald-300">
               <ShieldCheck className="h-3.5 w-3.5" />
-              Mizan · 6 sn Schelling Turu
+              Initium · 6 sn Schelling Turu
             </span>
             <span className="rounded-md border border-obsidian-700 bg-obsidian-950 px-2 py-0.5 font-mono text-[11px] text-slate-300">
               Tur #{round.roundId} · 10 Hakem (7 Dürüst + 3 Trol)

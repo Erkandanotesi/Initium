@@ -315,7 +315,7 @@ export function App() {
         {/* Minimal Footer */}
         <footer className="flex flex-wrap items-center justify-between gap-2 border-t border-obsidian-800 pt-4 pb-6 text-xs text-slate-500">
           <span>
-            <strong className="text-slate-300">MİZAN</strong> — Monad Blitz Kayseri v2 · Trustless 6 sn
+            <strong className="text-slate-300">INITIUM</strong> — Monad Blitz Kayseri v2 · Trustless 6 sn
             Schelling Mikro-Hakem Protokolü
           </span>
           <span className="font-mono">

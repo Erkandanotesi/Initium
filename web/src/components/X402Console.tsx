@@ -196,7 +196,7 @@ export function X402Console({
           ? 'On-chain Monad Testnet MON fallback doğrulandı (paymentMode: native-fallback)'
           : `Ödeme doğrulandı · Mod: ${settled.paymentMode}`
         : running && activeStep === 3
-          ? `On-chain ödeme + 6 sn Mizan turu sonuçlanıyor... (${(stepElapsedMs / 1000).toFixed(1)}s)`
+          ? `On-chain ödeme + 6 sn Initium turu sonuçlanıyor... (${(stepElapsedMs / 1000).toFixed(1)}s)`
           : 'Ajan gas ödemeden ödeme yetkisini imzalar; facilitator on-chain settlement yapar.',
     },
     {
@@ -206,7 +206,7 @@ export function X402Console({
         ? `Karar: ${verdictLabel} · Güven: %${Math.round(settled.confidence * 100)} · ${(
             settled.elapsedMs / 1000
           ).toFixed(2)} sn`
-        : 'MizanOracle 6 sn turunu bitirir ve kesin on-chain kararı + tx hash’lerini döner.',
+        : 'Initium (MizanOracle) 6 sn turunu bitirir ve kesin on-chain kararı + tx hash’lerini döner.',
     },
   ];
 
