@@ -32,7 +32,7 @@ app.use(
   cors({
     origin: corsOrigins,
     methods: ["GET", "POST", "OPTIONS"],
-    allowedHeaders: ["Content-Type", "X-Payment", "Payment-Signature"],
+    allowedHeaders: ["Content-Type", "X-Payment", "Payment-Signature", "X-Host-Key"],
   }),
 );
 

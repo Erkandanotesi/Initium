@@ -72,6 +72,7 @@ interface AuctionMeta {
   claimIsSyndicate: boolean;
   claimSyndicateId: number | null;
   sessionsByTag: Map<string, EphemeralSession>;
+  sessionsByClientKey: Map<string, EphemeralSession>;
   lastSingleWinnerTag: Hex | null;
 }
 
@@ -121,6 +122,7 @@ function getOrCreateMeta(auctionId: number): AuctionMeta {
       claimIsSyndicate: false,
       claimSyndicateId: null,
       sessionsByTag: new Map(),
+      sessionsByClientKey: new Map(),
       lastSingleWinnerTag: null,
     };
     auctionMetaMap.set(auctionId, meta);
@@ -138,6 +140,39 @@ function createEphemeralSession(auctionId: bigint, providedPk?: Hex): EphemeralS
   const account = privateKeyToAccount(pk);
   const bidderTag = computeBidderTag(auctionId, account.address);
   return { privateKey: pk, address: account.address, bidderTag };
+}
+
+function getOrCreateClientSession(
+  meta: AuctionMeta,
+  auctionId: bigint,
+  clientKey?: string,
+  providedPk?: Hex,
+): EphemeralSession {
+  if (providedPk) {
+    const s = createEphemeralSession(auctionId, providedPk);
+    meta.sessionsByTag.set(s.bidderTag.toLowerCase(), s);
+    if (clientKey) meta.sessionsByClientKey.set(clientKey.toLowerCase(), s);
+    return s;
+  }
+  const normalizedKey = (clientKey ?? "").trim().toLowerCase();
+  if (normalizedKey) {
+    const existing = meta.sessionsByClientKey.get(normalizedKey);
+    if (existing) return existing;
+  }
+  const created = createEphemeralSession(auctionId);
+  meta.sessionsByTag.set(created.bidderTag.toLowerCase(), created);
+  if (normalizedKey) meta.sessionsByClientKey.set(normalizedKey, created);
+  return created;
+}
+
+function resolveRawStrictSig(input: { sig?: string; signature?: string }): Hex | undefined {
+  // Only treat explicit `sig` as a strict client-signed EIP-712 signature.
+  // Person B's preview wallet sends a placeholder `signature` field (non-EIP-712),
+  // so we route those through the backend's real EIP-712 ephemeral session signer.
+  if (typeof input.sig === "string" && /^0x[0-9a-fA-F]{130}$/.test(input.sig.trim())) {
+    return input.sig.trim() as Hex;
+  }
+  return undefined;
 }
 
 function parseAddress(val: unknown, field: string): Address {
@@ -499,11 +534,14 @@ export async function createAuction(input: {
 export async function placeSingleBid(
   auctionIdNum: number,
   input: {
-    amountMon: string | number;
+    amountMon?: string | number;
+    bidAmountMon?: string | number;
+    bidderTag?: string;
     ephemeralAddr?: string;
     ephemeralPrivateKey?: string;
     nonce?: number | string;
     sig?: string;
+    signature?: string;
     autoFund?: boolean;
     botIndex?: number;
   },
@@ -511,25 +549,25 @@ export async function placeSingleBid(
   const auctionId = BigInt(auctionIdNum);
   const meta = getOrCreateMeta(auctionIdNum);
   const onChainBefore = await readOnChainAuction(auctionId);
-  const bidAmount = parseMonToWei(input.amountMon, "amountMon");
+  const bidAmount = parseMonToWei(input.amountMon ?? input.bidAmountMon, "amountMon");
 
   let ephemeralAddr: Address;
   let bidderTag: Hex;
   let nonce: bigint;
   let sig: Hex;
 
-  if (input.sig && input.ephemeralAddr) {
+  const strictSig = resolveRawStrictSig(input);
+  if (strictSig && input.ephemeralAddr) {
     ephemeralAddr = parseAddress(input.ephemeralAddr, "ephemeralAddr");
     bidderTag = computeBidderTag(auctionId, ephemeralAddr);
     nonce = input.nonce !== undefined ? BigInt(input.nonce) : await readTagNonce(bidderTag);
-    sig = input.sig as Hex;
+    sig = strictSig;
     if (input.autoFund !== false) {
       await ensureTagFunded(bidderTag, bidAmount, meta, input.botIndex);
     }
   } else {
-    const providedPk = parseOptionalHexKey(input.ephemeralPrivateKey);
-    const session = createEphemeralSession(auctionId, providedPk);
-    meta.sessionsByTag.set(session.bidderTag.toLowerCase(), session);
+    const clientKey = input.bidderTag ?? input.ephemeralAddr;
+    const session = getOrCreateClientSession(meta, auctionId, clientKey, parseOptionalHexKey(input.ephemeralPrivateKey));
     ephemeralAddr = session.address;
     bidderTag = session.bidderTag;
     if (input.autoFund !== false) {
@@ -579,11 +617,13 @@ export async function createSyndicateListing(
   input: {
     creatorAmountMon: string | number;
     neededAmountMon: string | number;
+    creatorTag?: string;
     creatorEph?: string;
     ephemeralAddr?: string;
     ephemeralPrivateKey?: string;
     nonce?: number | string;
     sig?: string;
+    signature?: string;
     autoFund?: boolean;
     botIndex?: number;
   },
@@ -600,17 +640,18 @@ export async function createSyndicateListing(
   let session: EphemeralSession | undefined;
 
   const addrInput = input.creatorEph ?? input.ephemeralAddr;
-  if (input.sig && addrInput) {
+  const strictSig = resolveRawStrictSig(input);
+  if (strictSig && addrInput) {
     creatorEph = parseAddress(addrInput, "creatorEph");
     creatorTag = computeBidderTag(auctionId, creatorEph);
     nonce = input.nonce !== undefined ? BigInt(input.nonce) : await readTagNonce(creatorTag);
-    sig = input.sig as Hex;
+    sig = strictSig;
     if (input.autoFund !== false) {
       await ensureTagFunded(creatorTag, creatorAmount, meta, input.botIndex);
     }
   } else {
-    session = createEphemeralSession(auctionId, parseOptionalHexKey(input.ephemeralPrivateKey));
-    meta.sessionsByTag.set(session.bidderTag.toLowerCase(), session);
+    const clientKey = input.creatorTag ?? addrInput;
+    session = getOrCreateClientSession(meta, auctionId, clientKey, parseOptionalHexKey(input.ephemeralPrivateKey));
     creatorEph = session.address;
     creatorTag = session.bidderTag;
     if (input.autoFund !== false) {
@@ -658,11 +699,13 @@ export async function joinSyndicate(
   auctionIdNum: number,
   syndicateIdNum: number,
   input: {
+    partnerTag?: string;
     partnerEph?: string;
     ephemeralAddr?: string;
     ephemeralPrivateKey?: string;
     nonce?: number | string;
     sig?: string;
+    signature?: string;
     autoFund?: boolean;
     botIndex?: number;
   } = {},
@@ -679,19 +722,27 @@ export async function joinSyndicate(
   let session: EphemeralSession | undefined;
 
   const addrInput = input.partnerEph ?? input.ephemeralAddr;
-  if (input.sig && addrInput) {
+  const strictSig = resolveRawStrictSig(input);
+  if (strictSig && addrInput) {
     partnerEph = parseAddress(addrInput, "partnerEph");
     partnerTag = computeBidderTag(auctionId, partnerEph);
     nonce = input.nonce !== undefined ? BigInt(input.nonce) : await readTagNonce(partnerTag);
-    sig = input.sig as Hex;
+    sig = strictSig;
     if (input.autoFund !== false) {
       await ensureTagFunded(partnerTag, synOnChain.neededAmount, meta, input.botIndex);
     }
   } else {
-    session = createEphemeralSession(auctionId, parseOptionalHexKey(input.ephemeralPrivateKey));
-    meta.sessionsByTag.set(session.bidderTag.toLowerCase(), session);
+    const clientKey = input.partnerTag ?? addrInput;
+    session = getOrCreateClientSession(meta, auctionId, clientKey, parseOptionalHexKey(input.ephemeralPrivateKey));
     partnerEph = session.address;
     partnerTag = session.bidderTag;
+    // Prevent accidental self-join when testing both roles from same browser tab
+    if (partnerTag.toLowerCase() === synOnChain.creatorTag.toLowerCase()) {
+      session = createEphemeralSession(auctionId);
+      meta.sessionsByTag.set(session.bidderTag.toLowerCase(), session);
+      partnerEph = session.address;
+      partnerTag = session.bidderTag;
+    }
     if (input.autoFund !== false) {
       await ensureTagFunded(partnerTag, synOnChain.neededAmount, meta, input.botIndex);
     }
@@ -742,21 +793,24 @@ export async function placeSyndicateBid(
   auctionIdNum: number,
   syndicateIdNum: number,
   input: {
-    amountMon: string | number;
+    amountMon?: string | number;
+    bidAmountMon?: string | number;
     topUpMon?: string | number;
     role?: "creator" | "partner";
+    signerTag?: string;
     signerEph?: string;
     ephemeralAddr?: string;
     ephemeralPrivateKey?: string;
     nonce?: number | string;
     sig?: string;
+    signature?: string;
     autoFund?: boolean;
   },
 ): Promise<{ bid: BidRecord; syndicate: SyndicateSnapshot; auction: AuctionSnapshot }> {
   const auctionId = BigInt(auctionIdNum);
   const syndicateId = BigInt(syndicateIdNum);
   const meta = getOrCreateMeta(auctionIdNum);
-  const bidAmount = parseMonToWei(input.amountMon, "amountMon");
+  const bidAmount = parseMonToWei(input.amountMon ?? input.bidAmountMon, "amountMon");
   const onChainBefore = await readOnChainAuction(auctionId);
 
   let signerEph: Address;
@@ -765,11 +819,12 @@ export async function placeSyndicateBid(
   let sig: Hex;
 
   const addrInput = input.signerEph ?? input.ephemeralAddr;
-  if (input.sig && addrInput) {
+  const strictSig = resolveRawStrictSig(input);
+  if (strictSig && addrInput) {
     signerEph = parseAddress(addrInput, "signerEph");
     signerTag = computeBidderTag(auctionId, signerEph);
     nonce = input.nonce !== undefined ? BigInt(input.nonce) : await readTagNonce(signerTag);
-    sig = input.sig as Hex;
+    sig = strictSig;
   } else {
     const session = resolveMemberSession(
       auctionIdNum,
@@ -847,6 +902,7 @@ export async function claimSingleWin(
     ephemeralPrivateKey?: string;
     nonce?: number | string;
     sig?: string;
+    signature?: string;
   },
 ): Promise<{ claim: AuctionSnapshot["claim"]; auction: AuctionSnapshot }> {
   const auctionId = BigInt(auctionIdNum);
@@ -858,11 +914,12 @@ export async function claimSingleWin(
   let nonce: bigint;
   let sig: Hex;
 
-  if (input.sig && input.ephemeralAddr) {
+  const strictSig = resolveRawStrictSig(input);
+  if (strictSig && input.ephemeralAddr) {
     ephemeralAddr = parseAddress(input.ephemeralAddr, "ephemeralAddr");
     const tag = computeBidderTag(auctionId, ephemeralAddr);
     nonce = input.nonce !== undefined ? BigInt(input.nonce) : await readTagNonce(tag);
-    sig = input.sig as Hex;
+    sig = strictSig;
   } else {
     const providedPk = parseOptionalHexKey(input.ephemeralPrivateKey);
     const session = providedPk
@@ -900,10 +957,13 @@ export async function revealSyndicateWin(
     role?: "creator" | "partner";
     revealAddr: string;
     contactNote?: string;
+    signerTag?: string;
     signerEph?: string;
+    ephemeralAddr?: string;
     ephemeralPrivateKey?: string;
     nonce?: number | string;
     sig?: string;
+    signature?: string;
   },
 ): Promise<{ txHash: Hex; syndicate: SyndicateSnapshot; auction: AuctionSnapshot }> {
   const auctionId = BigInt(auctionIdNum);
@@ -917,11 +977,13 @@ export async function revealSyndicateWin(
   let nonce: bigint;
   let sig: Hex;
 
-  if (input.sig && input.signerEph) {
-    signerEph = parseAddress(input.signerEph, "signerEph");
+  const addrInput = input.signerEph ?? input.ephemeralAddr;
+  const strictSig = resolveRawStrictSig(input);
+  if (strictSig && addrInput) {
+    signerEph = parseAddress(addrInput, "signerEph");
     signerTag = computeBidderTag(auctionId, signerEph);
     nonce = input.nonce !== undefined ? BigInt(input.nonce) : await readTagNonce(signerTag);
-    sig = input.sig as Hex;
+    sig = strictSig;
   } else {
     const session = resolveMemberSession(
       auctionIdNum,
@@ -987,10 +1049,13 @@ export async function withdrawSyndicateShare(
   input: {
     role?: "creator" | "partner";
     recipient: string;
+    signerTag?: string;
     signerEph?: string;
+    ephemeralAddr?: string;
     ephemeralPrivateKey?: string;
     nonce?: number | string;
     sig?: string;
+    signature?: string;
   },
 ): Promise<{ withdrawnMon: string; txHash: Hex; auction: AuctionSnapshot }> {
   const auctionId = BigInt(auctionIdNum);
@@ -1004,11 +1069,13 @@ export async function withdrawSyndicateShare(
   let nonce: bigint;
   let sig: Hex;
 
-  if (input.sig && input.signerEph) {
-    signerEph = parseAddress(input.signerEph, "signerEph");
+  const addrInput = input.signerEph ?? input.ephemeralAddr;
+  const strictSig = resolveRawStrictSig(input);
+  if (strictSig && addrInput) {
+    signerEph = parseAddress(addrInput, "signerEph");
     signerTag = computeBidderTag(auctionId, signerEph);
     nonce = input.nonce !== undefined ? BigInt(input.nonce) : await readTagNonce(signerTag);
-    sig = input.sig as Hex;
+    sig = strictSig;
   } else {
     const session = resolveMemberSession(
       auctionIdNum,
