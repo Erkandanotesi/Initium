@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Activity, AlertCircle, CheckCircle2, Flame, Users, X } from 'lucide-react';
+import { Activity, AlertCircle, CheckCircle2, Flame, X } from 'lucide-react';
 import type {
   AuctionSnapshot,
   CreateAuctionInput,
@@ -8,6 +8,7 @@ import type {
 } from './types/initium';
 import {
   loadOrCreateEphemeralIdentity,
+  rotateEphemeralIdentity,
   signEphemeralAction,
 } from './lib/ephemeralWallet';
 import {
@@ -27,6 +28,7 @@ import {
   claimWinApi,
   createAuctionApi,
   createSyndicateApi,
+  fetchMonBalance,
   getAuctionApi,
   getExpectedHostKey,
   isForcedMockUrl,
@@ -49,7 +51,7 @@ import {
 import { EngineeringAndLimits } from './components/EngineeringAndLimits';
 import { HostPanel } from './components/HostPanel';
 
-type AppTab = 'auction' | 'syndicate' | 'feed';
+type AppTab = 'auction' | 'feed';
 
 interface ToastMessage {
   kind: 'success' | 'error';
@@ -101,6 +103,10 @@ export default function App() {
   const [identity, setIdentity] = useState<EphemeralIdentity>(() =>
     loadOrCreateEphemeralIdentity(1),
   );
+  const [hideIdentity, setHideIdentity] = useState(true);
+  const [publicAlias, setPublicAlias] = useState('');
+  const [walletBalanceMon, setWalletBalanceMon] = useState<string | null>(null);
+  const [balanceLoading, setBalanceLoading] = useState(false);
   const [activeTab, setActiveTab] = useState<AppTab>('auction');
   const [liveBackendReady, setLiveBackendReady] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -281,6 +287,30 @@ export default function App() {
     return () => window.clearInterval(timer);
   }, [snapshot.status]);
 
+  const handleRefreshBalance = useCallback(async () => {
+    const addr = snapshot.relayerAddress;
+    if (!addr) return;
+    setBalanceLoading(true);
+    try {
+      const bal = await fetchMonBalance(addr);
+      if (bal !== null) setWalletBalanceMon(bal);
+    } finally {
+      setBalanceLoading(false);
+    }
+  }, [snapshot.relayerAddress]);
+
+  useEffect(() => {
+    if (isHostView && hostUnlocked) {
+      void handleRefreshBalance();
+    }
+  }, [isHostView, hostUnlocked, handleRefreshBalance]);
+
+  const handleRotateIdentity = () => {
+    const next = rotateEphemeralIdentity(snapshot.auctionId);
+    setIdentity(next);
+    showToast('success', `Yeni gizli etiket: ${next.displayTag.replace(/GİZLİ MÜHÜR/g, 'Gizli Katılımcı')}`);
+  };
+
   const handleUnlockHost = (enteredKey: string): boolean => {
     if (enteredKey === getExpectedHostKey()) {
       setHostUnlocked(true);
@@ -348,6 +378,7 @@ export default function App() {
       );
       setSnapshot(next);
       showToast('success', `"${next.title}" başlatıldı!`);
+      void handleRefreshBalance();
     } catch (err) {
       showToast('error', err instanceof Error ? err.message : 'Müzayede başlatılamadı.');
     } finally {
@@ -429,11 +460,15 @@ export default function App() {
         auctionId: snapshot.auctionId,
         amountMon,
       });
+      const bidPayload =
+        !hideIdentity && publicAlias.trim()
+          ? { ...signed, displayTag: publicAlias.trim() }
+          : signed;
       setIdentity(nextIdentity);
       const res = await placeBidApi(
         snapshot.auctionId,
         amountMon,
-        signed,
+        bidPayload,
         liveBackendReady && snapshot.mode === 'live',
         snapshot,
       );
@@ -619,8 +654,6 @@ export default function App() {
       ? snapshot.syndicates.find((s) => s.syndicateId === modalSyndicateId) ?? null
       : null;
 
-  const openListingsCount = snapshot.syndicates.filter((s) => s.status === 'OPEN_LISTING').length;
-
   const switchTab = (tab: AppTab) => {
     setActiveTab(tab);
     window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -673,6 +706,10 @@ export default function App() {
           <HostPanel
             snapshot={snapshot}
             unlocked={hostUnlocked}
+            walletBalanceMon={walletBalanceMon}
+            walletAddress={snapshot.relayerAddress}
+            balanceLoading={balanceLoading}
+            onRefreshBalance={() => void handleRefreshBalance()}
             onUnlock={handleUnlockHost}
             onLock={handleLockHost}
             onCreateAuction={handleCreateNewAuction}
@@ -690,8 +727,8 @@ export default function App() {
         <>
           {/* Public Bidder App */}
           <main className="mx-auto max-w-lg space-y-5 px-4 pb-24 pt-4 sm:pt-6 lg:pb-12">
-            {/* Desktop clean 3-pill tab switcher */}
-            <div className="hidden grid-cols-3 rounded-2xl bg-slate-100 p-1 lg:grid">
+            {/* Desktop clean 2-pill tab switcher */}
+            <div className="hidden grid-cols-2 rounded-2xl bg-slate-100 p-1 lg:grid">
               <button
                 type="button"
                 onClick={() => switchTab('auction')}
@@ -702,17 +739,6 @@ export default function App() {
                 }`}
               >
                 Müzayede
-              </button>
-              <button
-                type="button"
-                onClick={() => switchTab('syndicate')}
-                className={`min-h-[42px] rounded-xl text-xs font-semibold transition ${
-                  activeTab === 'syndicate'
-                    ? 'bg-white text-slate-950 shadow-sm'
-                    : 'text-slate-500'
-                }`}
-              >
-                Ortaklık {openListingsCount > 0 ? `(${openListingsCount})` : ''}
               </button>
               <button
                 type="button"
@@ -742,42 +768,50 @@ export default function App() {
             )}
 
             {activeTab === 'auction' && (
-              <HeroDuelSection
-                snapshot={snapshot}
-                onPlaceBid={handlePlaceBid}
-                onOpenSettlement={(syn) => {
-                  if (syn) {
-                    setModalSyndicateId(syn.syndicateId);
-                    setModalMode('reveal');
-                  } else {
-                    setModalSyndicateId(null);
-                    setModalMode('claim-single');
-                  }
-                  setModalOpen(true);
-                }}
-                busy={busy}
-              />
-            )}
+              <>
+                <HeroDuelSection
+                  snapshot={snapshot}
+                  identity={identity}
+                  hideIdentity={hideIdentity}
+                  onToggleHideIdentity={setHideIdentity}
+                  publicAlias={publicAlias}
+                  onChangePublicAlias={setPublicAlias}
+                  onRotateIdentity={handleRotateIdentity}
+                  onPlaceBid={handlePlaceBid}
+                  onOpenSettlement={(syn) => {
+                    if (syn) {
+                      setModalSyndicateId(syn.syndicateId);
+                      setModalMode('reveal');
+                    } else {
+                      setModalSyndicateId(null);
+                      setModalMode('claim-single');
+                    }
+                    setModalOpen(true);
+                  }}
+                  busy={busy}
+                />
 
-            {activeTab === 'syndicate' && (
-              <SyndicateBoard
-                snapshot={snapshot}
-                identity={identity}
-                onCreateListing={handleCreateListing}
-                onJoinListing={handleJoinListing}
-                onPlaceSyndicateBid={handlePlaceSyndicateBid}
-                onOpenRevealModal={(syn) => {
-                  setModalSyndicateId(syn.syndicateId);
-                  setModalMode('reveal');
-                  setModalOpen(true);
-                }}
-                onOpenWithdrawModal={(syn) => {
-                  setModalSyndicateId(syn.syndicateId);
-                  setModalMode('withdraw');
-                  setModalOpen(true);
-                }}
-                busy={busy}
-              />
+                {snapshot.status === 'LIVE' && snapshot.allowSyndicate && (
+                  <SyndicateBoard
+                    snapshot={snapshot}
+                    identity={identity}
+                    onCreateListing={handleCreateListing}
+                    onJoinListing={handleJoinListing}
+                    onPlaceSyndicateBid={handlePlaceSyndicateBid}
+                    onOpenRevealModal={(syn) => {
+                      setModalSyndicateId(syn.syndicateId);
+                      setModalMode('reveal');
+                      setModalOpen(true);
+                    }}
+                    onOpenWithdrawModal={(syn) => {
+                      setModalSyndicateId(syn.syndicateId);
+                      setModalMode('withdraw');
+                      setModalOpen(true);
+                    }}
+                    busy={busy}
+                  />
+                )}
+              </>
             )}
 
             {activeTab === 'feed' && <BidFeedAndExplorerProof snapshot={snapshot} />}
@@ -785,12 +819,12 @@ export default function App() {
             <EngineeringAndLimits />
           </main>
 
-          {/* Fixed Mobile Bottom Navigation (3 Clean Tabs) */}
+          {/* Fixed Mobile Bottom Navigation (2 Clean Tabs) */}
           <nav
             className="pb-safe fixed bottom-0 left-0 right-0 z-40 border-t border-slate-200 bg-white/95 backdrop-blur-md lg:hidden"
             aria-label="Ana menü"
           >
-            <div className="mx-auto grid max-w-lg grid-cols-3 px-3 pt-1">
+            <div className="mx-auto grid max-w-lg grid-cols-2 px-6 pt-1">
               <button
                 type="button"
                 onClick={() => switchTab('auction')}
@@ -801,23 +835,7 @@ export default function App() {
                 <Flame className="h-5 w-5" />
                 <span>Müzayede</span>
                 {snapshot.status === 'LIVE' && (
-                  <span className="absolute right-8 top-2 h-1.5 w-1.5 rounded-full bg-emerald-500" />
-                )}
-              </button>
-
-              <button
-                type="button"
-                onClick={() => switchTab('syndicate')}
-                className={`relative flex min-h-[54px] flex-col items-center justify-center gap-0.5 rounded-xl text-[11px] font-semibold transition ${
-                  activeTab === 'syndicate' ? 'text-slate-950' : 'text-slate-400'
-                }`}
-              >
-                <Users className="h-5 w-5" />
-                <span>Ortaklık</span>
-                {openListingsCount > 0 && (
-                  <span className="absolute right-7 top-1.5 flex h-4 min-w-[16px] items-center justify-center rounded-full bg-monad-600 px-1 font-mono text-[9px] font-bold text-white">
-                    {openListingsCount}
-                  </span>
+                  <span className="absolute right-14 top-2 h-1.5 w-1.5 rounded-full bg-emerald-500" />
                 )}
               </button>
 
@@ -831,7 +849,7 @@ export default function App() {
                 <Activity className="h-5 w-5" />
                 <span>Teklifler</span>
                 {snapshot.bidCount > 0 && (
-                  <span className="absolute right-7 top-1.5 flex h-4 min-w-[16px] items-center justify-center rounded-full bg-slate-900 px-1 font-mono text-[9px] font-bold text-white">
+                  <span className="absolute right-12 top-1.5 flex h-4 min-w-[16px] items-center justify-center rounded-full bg-slate-900 px-1 font-mono text-[9px] font-bold text-white">
                     {snapshot.bidCount}
                   </span>
                 )}

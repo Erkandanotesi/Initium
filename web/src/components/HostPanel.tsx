@@ -7,14 +7,21 @@ import {
   Eye,
   Lock,
   Play,
+  RefreshCw,
   RotateCcw,
   Square,
+  Wallet,
 } from 'lucide-react';
 import type { AuctionSnapshot, CreateAuctionInput } from '../types/initium';
+import { shortAddress } from '../lib/ephemeralWallet';
 
 interface HostPanelProps {
   snapshot: AuctionSnapshot;
   unlocked: boolean;
+  walletBalanceMon: string | null;
+  walletAddress: string;
+  balanceLoading: boolean;
+  onRefreshBalance: () => void;
   onUnlock: (key: string) => boolean;
   onLock: () => void;
   onCreateAuction: (input: CreateAuctionInput) => Promise<void>;
@@ -45,6 +52,10 @@ function formatCountdown(sec: number): string {
 export function HostPanel({
   snapshot,
   unlocked,
+  walletBalanceMon,
+  walletAddress,
+  balanceLoading,
+  onRefreshBalance,
   onUnlock,
   onLock,
   onCreateAuction,
@@ -151,6 +162,45 @@ export function HostPanel({
 
   return (
     <div className="space-y-4">
+      {/* Wallet MON Balance Card */}
+      <section className="flex items-center justify-between gap-3 rounded-3xl border border-slate-200 bg-white px-5 py-4">
+        <div className="flex min-w-0 items-center gap-3">
+          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-slate-100 text-slate-900">
+            <Wallet className="h-4 w-4" />
+          </div>
+          <div className="min-w-0">
+            <p className="text-[11px] font-medium text-slate-500">Cüzdan Bakiyesi</p>
+            <p className="font-display text-xl font-bold text-slate-950 tabular-nums">
+              {walletBalanceMon !== null ? (
+                <>
+                  {walletBalanceMon}{' '}
+                  <span className="font-mono text-xs font-semibold text-slate-400">MON</span>
+                </>
+              ) : (
+                <span className="text-sm font-medium text-slate-400">
+                  {balanceLoading ? 'Yükleniyor...' : 'Okunamadı'}
+                </span>
+              )}
+            </p>
+            {walletAddress && (
+              <p className="truncate font-mono text-[10px] text-slate-400">
+                {shortAddress(walletAddress, 6, 4)}
+              </p>
+            )}
+          </div>
+        </div>
+        <button
+          type="button"
+          onClick={onRefreshBalance}
+          disabled={balanceLoading}
+          className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-slate-200 bg-white text-slate-600 transition hover:bg-slate-50 disabled:opacity-50"
+          title="Bakiyeyi yenile"
+          aria-label="Bakiyeyi yenile"
+        >
+          <RefreshCw className={`h-3.5 w-3.5 ${balanceLoading ? 'animate-spin' : ''}`} />
+        </button>
+      </section>
+
       {/* Start New Auction Form (FIRST for clear workflow) */}
       <form
         onSubmit={handleCreateSubmit}

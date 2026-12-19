@@ -1,11 +1,15 @@
+import deploymentsJson from '@shared/deployments.json';
 import type {
   AuctionSnapshot,
   BidRecord,
   CreateAuctionInput,
+  DeploymentsConfig,
   HealthResponse,
   SignedEphemeralPayload,
   SyndicateRecord,
 } from '../types/initium';
+
+const deployments = deploymentsJson as DeploymentsConfig;
 import {
   claimMockSingleWin,
   createMockAuction,
@@ -31,6 +35,45 @@ export function getExpectedHostKey(): string {
 
 export function isCustomHostKeyConfigured(): boolean {
   return Boolean((import.meta.env.VITE_HOST_KEY ?? '').trim());
+}
+
+export async function fetchMonBalance(address: string): Promise<string | null> {
+  if (!address || !/^0x[0-9a-fA-F]{40}$/.test(address)) {
+    return null;
+  }
+  const rpcs = [deployments.rpcPrimary, deployments.rpcFallback].filter(Boolean);
+  for (const rpcUrl of rpcs) {
+    const controller = new AbortController();
+    const timer = window.setTimeout(() => controller.abort(), 5000);
+    try {
+      const res = await fetch(rpcUrl, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          jsonrpc: '2.0',
+          id: 1,
+          method: 'eth_getBalance',
+          params: [address, 'latest'],
+        }),
+        signal: controller.signal,
+      });
+      if (!res.ok) continue;
+      const data = (await res.json()) as { result?: string };
+      if (typeof data.result === 'string' && data.result.startsWith('0x')) {
+        const wei = BigInt(data.result);
+        const whole = wei / 1000000000000000000n;
+        const frac = ((wei % 1000000000000000000n) / 1000000000000000n)
+          .toString()
+          .padStart(3, '0');
+        return `${whole.toString()}.${frac}`;
+      }
+    } catch {
+      // Try fallback RPC
+    } finally {
+      window.clearTimeout(timer);
+    }
+  }
+  return null;
 }
 
 export function getApiBaseUrl(): string {

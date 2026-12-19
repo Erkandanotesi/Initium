@@ -1,10 +1,16 @@
 import { useEffect, useRef, useState } from 'react';
-import { Clock, EyeOff, Lock, Sparkles, Users } from 'lucide-react';
-import type { AuctionSnapshot, SyndicateRecord } from '../types/initium';
+import { Clock, Eye, EyeOff, Lock, RefreshCw, Sparkles, Users } from 'lucide-react';
+import type { AuctionSnapshot, EphemeralIdentity, SyndicateRecord } from '../types/initium';
 import { formatMon, getMinNextBid, parseMon } from '../lib/mockEngine';
 
 interface HeroDuelSectionProps {
   snapshot: AuctionSnapshot;
+  identity: EphemeralIdentity;
+  hideIdentity: boolean;
+  onToggleHideIdentity: (next: boolean) => void;
+  publicAlias: string;
+  onChangePublicAlias: (next: string) => void;
+  onRotateIdentity: () => void;
   onPlaceBid: (amountMon: string) => Promise<void>;
   onOpenSettlement: (syndicate?: SyndicateRecord | null) => void;
   busy: boolean;
@@ -27,6 +33,12 @@ export function friendlyTag(raw: string | null | undefined): string {
 
 export function HeroDuelSection({
   snapshot,
+  identity,
+  hideIdentity,
+  onToggleHideIdentity,
+  publicAlias,
+  onChangePublicAlias,
+  onRotateIdentity,
   onPlaceBid,
   onOpenSettlement,
   busy,
@@ -92,7 +104,7 @@ export function HeroDuelSection({
       </div>
 
       {/* Price Focal Point */}
-      <div className="py-8 text-center">
+      <div className="py-7 text-center">
         <p className="text-xs font-medium text-slate-500">Güncel En Yüksek Fiyat</p>
         <div className="mt-1.5 flex items-baseline justify-center gap-2">
           <span
@@ -200,9 +212,72 @@ export function HeroDuelSection({
           disabled={!isLive || busy || parseMon(bidInput) + 1e-9 < minNextBid}
           className="flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-slate-950 px-5 text-sm font-semibold text-white transition hover:bg-slate-800 disabled:cursor-not-allowed disabled:opacity-40"
         >
-          <Lock className="h-4 w-4" />
-          Anonim Teklif Ver
+          {hideIdentity ? <Lock className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+          {hideIdentity ? 'Anonim Teklif Ver' : 'Teklif Ver'}
         </button>
+
+        {/* Privacy Toggle Directly Under Bid Button */}
+        <div className="rounded-2xl bg-slate-50 px-3.5 py-3">
+          <div className="flex items-center justify-between gap-3">
+            <div className="min-w-0">
+              <p className="flex items-center gap-1.5 text-xs font-semibold text-slate-900">
+                {hideIdentity ? (
+                  <EyeOff className="h-3.5 w-3.5 text-monad-600" />
+                ) : (
+                  <Eye className="h-3.5 w-3.5 text-slate-500" />
+                )}
+                Kimliğimi gizle
+              </p>
+              <p className="mt-0.5 truncate text-[11px] text-slate-500">
+                {hideIdentity
+                  ? `Kimliğin gizli (${friendlyTag(identity.displayTag)})`
+                  : 'Görünen adınla teklif verebilirsin'}
+              </p>
+            </div>
+
+            <div className="flex shrink-0 items-center gap-2">
+              {hideIdentity && (
+                <button
+                  type="button"
+                  onClick={onRotateIdentity}
+                  className="inline-flex h-7 items-center gap-1 rounded-lg border border-slate-200 bg-white px-2 text-[11px] font-medium text-slate-600 transition hover:bg-slate-100"
+                  title="Yeni gizli etiket üret"
+                >
+                  <RefreshCw className="h-3 w-3" />
+                  Yenile
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => onToggleHideIdentity(!hideIdentity)}
+                role="switch"
+                aria-checked={hideIdentity}
+                aria-label="Kimliğimi gizle"
+                className={`relative inline-flex h-6 w-11 shrink-0 rounded-full transition ${
+                  hideIdentity ? 'bg-monad-600' : 'bg-slate-300'
+                }`}
+              >
+                <span
+                  className={`inline-block h-5 w-5 translate-y-0.5 rounded-full bg-white shadow-sm transition ${
+                    hideIdentity ? 'translate-x-5' : 'translate-x-0.5'
+                  }`}
+                />
+              </button>
+            </div>
+          </div>
+
+          {!hideIdentity && (
+            <input
+              type="text"
+              value={publicAlias}
+              onChange={(e) => onChangePublicAlias(e.target.value)}
+              placeholder="Görünen adın (opsiyonel)"
+              aria-label="Görünen adın"
+              maxLength={32}
+              className="mt-2.5 h-10 w-full rounded-xl border border-slate-200 bg-white px-3 text-xs font-medium text-slate-900 outline-none focus:border-slate-900"
+            />
+          )}
+        </div>
       </form>
 
       {!snapshot.allowSyndicate && (
