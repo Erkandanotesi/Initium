@@ -84,19 +84,20 @@ export function X402Console({
       }
       setChallenge(nextChallenge);
 
-      // Step 3: Sign authorization via x402-facilitator.molandak.org (no gas on agent side)
+      // Step 3: Sign/execute payment authorization and open+settle live round
       setActiveStep(3);
       let nextSettled: X402SettledResponse;
       if (mode === 'live' && apiBaseUrl) {
-        const mockAgentSig = `x402-demo-agent:${Date.now()}`;
         nextSettled = await submitLiveX402Payment(
           apiBaseUrl,
           {
             question: preset.question,
             optionA: preset.optionA,
             optionB: preset.optionB,
+            honestChoice: preset.honestChoice,
+            trollCount: 3,
           },
-          mockAgentSig,
+          { agentDemo: true },
         );
       } else {
         await sleep(1100);

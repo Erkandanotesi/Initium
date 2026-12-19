@@ -133,7 +133,7 @@ function JurorCard({
             <Eye className="h-3 w-3" /> Oy: {voteText}
           </span>
         )}
-        {juror.status === 'IDLE' && (
+        {(juror.status === 'IDLE' || juror.status === 'PENDING') && (
           <span className="font-mono text-[10px] text-slate-500">0.01 MON hazır</span>
         )}
       </div>
@@ -369,28 +369,52 @@ export function MizanDuelPanel({
           </div>
         </div>
 
-        {/* Settle Tx Explorer Proof Bar */}
-        {round.settleTxHash && (
+        {/* Settle / Open Tx Explorer Proof Bar */}
+        {(round.settleTxHash || round.openTxHash) && (
           <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 border-t border-obsidian-800 pt-2 text-[11px]">
             <span className="font-mono text-slate-400">
-              Gas: <strong className="text-slate-200">{Number(round.totalGasUsed).toLocaleString('tr-TR')}</strong> ·{' '}
-              Bloklar:{' '}
+              Gas:{' '}
+              <strong className="text-slate-200">
+                {Number(round.totalGasUsed || 0).toLocaleString('tr-TR')}
+              </strong>{' '}
+              · Bloklar:{' '}
               <strong className="text-slate-200">
                 #{round.commitEndBlock} → #{round.revealEndBlock}
               </strong>
+              {typeof round.syncTxCount === 'number' && round.syncTxCount > 0 && (
+                <>
+                  {' '}
+                  · SyncTx: <strong className="text-monad-300">{round.syncTxCount}</strong>
+                </>
+              )}
             </span>
-            <a
-              href={settleUrl ?? '#'}
-              target="_blank"
-              rel="noreferrer"
-              className="inline-flex items-center gap-1.5 rounded-md border border-emerald-500/40 bg-emerald-500/15 px-2.5 py-1 font-mono text-[11px] font-semibold text-emerald-300 transition hover:bg-emerald-500/25"
-            >
-              <span>
-                {settleIsPlaceholder ? 'Settle Tx (Mock):' : 'Settle Tx (Explorer):'}{' '}
-                {shortHash(round.settleTxHash, 8, 6)}
-              </span>
-              <ExternalLink className="h-3 w-3" />
-            </a>
+            <div className="flex flex-wrap items-center gap-1.5">
+              {round.openTxHash && (
+                <a
+                  href={getExplorerTxUrl(round.explorerBaseUrl, round.openTxHash) ?? '#'}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="inline-flex items-center gap-1 rounded-md border border-monad-500/40 bg-monad-500/15 px-2 py-1 font-mono text-[11px] font-semibold text-monad-200 transition hover:bg-monad-500/25"
+                >
+                  <span>Open Tx: {shortHash(round.openTxHash, 6, 4)}</span>
+                  <ExternalLink className="h-3 w-3" />
+                </a>
+              )}
+              {round.settleTxHash && (
+                <a
+                  href={settleUrl ?? '#'}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="inline-flex items-center gap-1.5 rounded-md border border-emerald-500/40 bg-emerald-500/15 px-2.5 py-1 font-mono text-[11px] font-semibold text-emerald-300 transition hover:bg-emerald-500/25"
+                >
+                  <span>
+                    {settleIsPlaceholder ? 'Settle Tx (Mock):' : 'Settle Tx (Explorer):'}{' '}
+                    {shortHash(round.settleTxHash, 8, 6)}
+                  </span>
+                  <ExternalLink className="h-3 w-3" />
+                </a>
+              )}
+            </div>
           </div>
         )}
       </div>

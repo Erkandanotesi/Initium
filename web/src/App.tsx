@@ -29,6 +29,7 @@ export function App() {
   const mode: AppMode = resolveAppMode(forcedMock, liveHealth);
 
   // Admin Oracle state (Left Panel)
+  const [adminOperator, setAdminOperator] = useState<string>(MOCK_BUNDLE.adminOracle.operator);
   const [adminOutcome, setAdminOutcome] = useState<0 | 1>(preset.honestChoice);
   const [adminTampered, setAdminTampered] = useState(false);
   const [tamperCount, setTamperCount] = useState(0);
@@ -99,6 +100,7 @@ export function App() {
     if (mode === 'live' && apiBaseUrl) {
       const liveResp = await tamperLiveAdminOracle(apiBaseUrl, nextOutcome);
       if (liveResp?.note) note = liveResp.note;
+      if (liveResp?.operator) setAdminOperator(liveResp.operator);
     }
 
     setAdminOutcome(nextOutcome);
@@ -144,6 +146,12 @@ export function App() {
           try {
             const snapshot = await fetchLiveRound(apiBaseUrl, started.roundId);
             setRound(snapshot);
+            if (snapshot.error) {
+              stopTimers();
+              setIsRunning(false);
+              setRoundError(snapshot.error);
+              return;
+            }
             if (snapshot.phase === 'SETTLED') {
               stopTimers();
               setIsRunning(false);
@@ -248,7 +256,7 @@ export function App() {
           <div className="lg:col-span-5">
             <AdminOraclePanel
               preset={preset}
-              operatorAddress={MOCK_BUNDLE.adminOracle.operator}
+              operatorAddress={adminOperator}
               currentOutcome={adminOutcome}
               isTampered={adminTampered}
               tamperCount={tamperCount}

@@ -2,6 +2,7 @@ export type RoundPhase = 'IDLE' | 'COMMIT' | 'REVEAL' | 'SETTLED';
 
 export type JurorStatus =
   | 'IDLE'
+  | 'PENDING'
   | 'COMMITTED'
   | 'REVEALED'
   | 'WON'
@@ -68,6 +69,10 @@ export interface RoundState {
   estimatedCostUsd: string;
   explorerBaseUrl: string;
   jurors: JurorState[];
+  openTxHash?: string | null;
+  syncTxCount?: number;
+  fallbackTxCount?: number;
+  error?: string;
 }
 
 export interface DemoStartRequest {
@@ -93,6 +98,7 @@ export interface X402Challenge {
   chainId: number;
   facilitator: string;
   description: string;
+  accepts?: Array<Record<string, unknown>>;
 }
 
 export interface X402SettledResponse {

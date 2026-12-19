@@ -33,6 +33,10 @@ export function isMockQueryForced(): boolean {
 }
 
 export function getApiBaseUrl(): string | null {
+  if (typeof window !== 'undefined') {
+    const queryApi = new URLSearchParams(window.location.search).get('api')?.trim();
+    if (queryApi) return queryApi.replace(/\/+$/, '');
+  }
   const raw = import.meta.env.VITE_API_BASE_URL?.trim();
   if (!raw) return null;
   return raw.replace(/\/+$/, '');
@@ -116,7 +120,7 @@ export async function fetchLiveRound(apiBaseUrl: string, roundId: number): Promi
 export async function tamperLiveAdminOracle(
   apiBaseUrl: string,
   targetOutcome: 0 | 1,
-): Promise<{ tamperedOutcome: 0 | 1; note: string } | null> {
+): Promise<{ operator?: string; tamperedOutcome: 0 | 1; note: string } | null> {
   try {
     const res = await fetch(`${apiBaseUrl}/api/admin-oracle/tamper`, {
       method: 'POST',
@@ -124,7 +128,7 @@ export async function tamperLiveAdminOracle(
       body: JSON.stringify({ targetOutcome }),
     });
     if (!res.ok) return null;
-    return (await res.json()) as { tamperedOutcome: 0 | 1; note: string };
+    return (await res.json()) as { operator?: string; tamperedOutcome: 0 | 1; note: string };
   } catch {
     return null;
   }
@@ -147,25 +151,54 @@ export async function probeLiveX402Challenge(
     chainId: body.chainId ?? 10143,
     facilitator: body.facilitator ?? DEPLOYMENTS.x402Facilitator,
     description: body.description ?? MOCK_BUNDLE.x402Dispute.http402Challenge.description,
+    accepts: Array.isArray(body.accepts) ? body.accepts : undefined,
   };
 }
 
 export async function submitLiveX402Payment(
   apiBaseUrl: string,
-  payload: { question: string; optionA: string; optionB: string },
-  paymentHeader: string,
+  payload: {
+    question: string;
+    optionA: string;
+    optionB: string;
+    honestChoice?: 0 | 1;
+    trollCount?: number;
+  },
+  options?: {
+    paymentSignature?: string;
+    nativeTxHash?: string;
+    agentDemo?: boolean;
+  },
 ): Promise<X402SettledResponse> {
+  const headers: Record<string, string> = {
+    'Content-Type': 'application/json',
+  };
+  const body: Record<string, unknown> = {
+    question: payload.question,
+    optionA: payload.optionA,
+    optionB: payload.optionB,
+    honestChoice: payload.honestChoice ?? 0,
+    trollCount: payload.trollCount ?? 3,
+  };
+
+  if (options?.paymentSignature) {
+    headers['PAYMENT-SIGNATURE'] = options.paymentSignature;
+  } else if (options?.nativeTxHash) {
+    headers['X-MONAD-PAYMENT-TX'] = options.nativeTxHash;
+  } else {
+    headers['X-X402-AGENT-DEMO'] = 'true';
+    body.agentDemo = true;
+  }
+
   const res = await fetch(`${apiBaseUrl}/api/x402/dispute`, {
     method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      'X-PAYMENT': paymentHeader,
-      'x-payment-signature': paymentHeader,
-    },
-    body: JSON.stringify(payload),
+    headers,
+    body: JSON.stringify(body),
   });
+  const data = await res.json().catch(() => ({}));
   if (!res.ok) {
-    throw new Error(`x402 settlement başarısız (HTTP ${res.status})`);
+    const detail = typeof data?.error === 'string' ? `: ${data.error}` : '';
+    throw new Error(`x402 settlement başarısız (HTTP ${res.status}${detail})`);
   }
-  return (await res.json()) as X402SettledResponse;
+  return data as X402SettledResponse;
 }
