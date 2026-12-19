@@ -17,6 +17,7 @@ interface MizanDuelPanelProps {
   round: RoundState;
   mode: AppMode;
   isRunning: boolean;
+  displayElapsedMs?: number;
   errorMessage: string | null;
   onStart: () => void;
   onReset: () => void;
@@ -101,7 +102,7 @@ function JurorCard({
   const voteText = juror.choice === 0 ? optionA.split(' ')[0] : optionB.split(' ')[0];
 
   return (
-    <div className={`rounded-xl border px-3 py-2 transition-all duration-300 ${cardStyle}`}>
+    <div className={`rounded-xl border px-3 py-1.5 transition-all duration-300 ${cardStyle}`}>
       <div className="flex items-center justify-between gap-2">
         <div className="min-w-0">
           <div className="flex items-center gap-1.5">
@@ -114,12 +115,12 @@ function JurorCard({
 
         {/* Status Pill */}
         {isWon && (
-          <span className="inline-flex shrink-0 items-center gap-1 rounded-md bg-emerald-500/20 px-2 py-0.5 font-mono text-[11px] font-bold text-emerald-300 ring-1 ring-emerald-500/50">
+          <span className="inline-flex shrink-0 items-center gap-1 rounded-md bg-emerald-500/25 px-2 py-0.5 font-mono text-[11px] font-bold text-emerald-200 ring-1 ring-emerald-400/70">
             <CheckCircle2 className="h-3 w-3" />+{juror.payoutMon} MON · WON
           </span>
         )}
         {isSlashed && (
-          <span className="inline-flex shrink-0 items-center gap-1 rounded-md bg-red-500/25 px-2 py-0.5 font-mono text-[11px] font-bold text-red-200 ring-1 ring-red-500/60">
+          <span className="inline-flex shrink-0 items-center gap-1 rounded-md bg-red-600/30 px-2 py-0.5 font-mono text-[11px] font-bold text-red-100 ring-1 ring-red-400/80">
             <XCircle className="h-3 w-3" />-{juror.slashedMon} MON · SLASHED
           </span>
         )}
@@ -168,10 +169,12 @@ export function MizanDuelPanel({
   round,
   mode,
   isRunning,
+  displayElapsedMs,
   errorMessage,
   onStart,
   onReset,
 }: MizanDuelPanelProps) {
+  const shownElapsedMs = displayElapsedMs ?? round.elapsedMs;
   const phaseIdx = getPhaseIndex(round.phase);
   const totalVotes = round.votesA + round.votesB;
   const pctA = totalVotes > 0 ? Math.round((round.votesA / totalVotes) * 100) : 0;
@@ -224,7 +227,7 @@ export function MizanDuelPanel({
             {isRunning ? (
               <>
                 <Loader2 className="h-4 w-4 animate-spin" />
-                Tur Çalışıyor ({(round.elapsedMs / 1000).toFixed(1)}s)
+                Tur Çalışıyor ({(shownElapsedMs / 1000).toFixed(1)}s)
               </>
             ) : round.phase === 'SETTLED' ? (
               <>
@@ -322,7 +325,7 @@ export function MizanDuelPanel({
             </div>
           ) : (
             <span className="font-mono text-[11px] tabular-nums text-slate-400">
-              Geçen süre: {(round.elapsedMs / 1000).toFixed(2)} sn · Kalan blok: {round.blocksLeft}
+              Geçen süre: {(shownElapsedMs / 1000).toFixed(2)} sn · Kalan blok: {round.blocksLeft}
             </span>
           )}
         </div>

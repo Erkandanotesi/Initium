@@ -7,6 +7,7 @@ interface BenchmarkBarProps {
   onToggleMock: () => void;
   measuredElapsedMs?: number;
   measuredCostUsd?: string;
+  latestBlock?: number;
 }
 
 export function BenchmarkBar({
@@ -15,6 +16,7 @@ export function BenchmarkBar({
   onToggleMock,
   measuredElapsedMs,
   measuredCostUsd,
+  latestBlock,
 }: BenchmarkBarProps) {
   const mizanTimeLabel =
     measuredElapsedMs && measuredElapsedMs > 0
@@ -100,6 +102,11 @@ export function BenchmarkBar({
           >
             {statusBadge.icon}
             <span className="font-mono tracking-tight">{statusBadge.label}</span>
+            {mode === 'live' && typeof latestBlock === 'number' && latestBlock > 0 && (
+              <span className="rounded bg-emerald-500/20 px-1.5 py-0.5 font-mono text-[10px] tabular-nums text-emerald-200">
+                #{latestBlock.toLocaleString('tr-TR')}
+              </span>
+            )}
           </div>
 
           <button

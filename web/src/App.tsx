@@ -39,20 +39,26 @@ export function App() {
   // Mizan Round state (Right Panel)
   const [round, setRound] = useState<RoundState>(() => buildIdleRound(DISPUTE_PRESETS[0], mode));
   const [isRunning, setIsRunning] = useState(false);
+  const [liveElapsedMs, setLiveElapsedMs] = useState(0);
   const [roundError, setRoundError] = useState<string | null>(null);
 
   const timerRef = useRef<number | null>(null);
+  const stopwatchRef = useRef<number | null>(null);
 
   const stopTimers = useCallback(() => {
     if (timerRef.current !== null) {
       window.clearInterval(timerRef.current);
       timerRef.current = null;
     }
+    if (stopwatchRef.current !== null) {
+      window.clearInterval(stopwatchRef.current);
+      stopwatchRef.current = null;
+    }
   }, []);
 
   // Probe live backend health once when not forced to ?mock=1
   useEffect(() => {
-    if (forcedMock || !apiBaseUrl) {
+    if (forcedMock || apiBaseUrl === null) {
       setLiveHealth(null);
       return;
     }
@@ -64,6 +70,11 @@ export function App() {
       cancelled = true;
     };
   }, [forcedMock, apiBaseUrl]);
+
+  // Sync round.mode when mode resolves (e.g. mock -> live) while IDLE
+  useEffect(() => {
+    setRound((prev) => (prev.phase === 'IDLE' && prev.mode !== mode ? { ...prev, mode } : prev));
+  }, [mode]);
 
   // Cleanup intervals on unmount
   useEffect(() => stopTimers, [stopTimers]);
@@ -97,7 +108,7 @@ export function App() {
     const toLabel = nextOutcome === 0 ? preset.optionA : preset.optionB;
 
     let note = MOCK_BUNDLE.adminOracle.note;
-    if (mode === 'live' && apiBaseUrl) {
+    if (mode === 'live' && apiBaseUrl !== null) {
       const liveResp = await tamperLiveAdminOracle(apiBaseUrl, nextOutcome);
       if (liveResp?.note) note = liveResp.note;
       if (liveResp?.operator) setAdminOperator(liveResp.operator);
@@ -129,10 +140,16 @@ export function App() {
   const handleStartRound = async () => {
     stopTimers();
     setRoundError(null);
+    setLiveElapsedMs(0);
     setIsRunning(true);
 
     // LIVE MODE: POST /api/demo/start + 500ms polling GET /api/rounds/:roundId
-    if (mode === 'live' && apiBaseUrl) {
+    if (mode === 'live' && apiBaseUrl !== null) {
+      const startTs = performance.now();
+      stopwatchRef.current = window.setInterval(() => {
+        setLiveElapsedMs(Math.round(performance.now() - startTs));
+      }, 100);
+
       try {
         const started = await startLiveRound(apiBaseUrl, {
           question: preset.question,
@@ -154,6 +171,7 @@ export function App() {
             }
             if (snapshot.phase === 'SETTLED') {
               stopTimers();
+              setLiveElapsedMs(snapshot.elapsedMs);
               setIsRunning(false);
             }
           } catch (err) {
@@ -169,6 +187,7 @@ export function App() {
         timerRef.current = window.setInterval(poll, 500);
         return;
       } catch (err) {
+        stopTimers();
         setIsRunning(false);
         setRoundError(
           err instanceof Error ? err.message : 'Canlı tur başlatılamadı; ?mock=1 ile deneyebilirsiniz.',
@@ -198,6 +217,7 @@ export function App() {
   const handleResetRound = () => {
     stopTimers();
     setIsRunning(false);
+    setLiveElapsedMs(0);
     setRoundError(null);
     setRound(buildIdleRound(preset, mode));
   };
@@ -210,9 +230,10 @@ export function App() {
         onToggleMock={handleToggleMock}
         measuredElapsedMs={round.phase === 'SETTLED' ? round.elapsedMs : undefined}
         measuredCostUsd={round.phase === 'SETTLED' ? round.estimatedCostUsd : undefined}
+        latestBlock={liveHealth?.latestBlock}
       />
 
-      <main className="mx-auto max-w-[1400px] space-y-5 px-4 py-5 sm:px-6">
+      <main className="mx-auto max-w-[1400px] space-y-4 px-4 py-3.5 sm:px-6">
         {/* Compact Active Dispute Banner + Preset Switcher */}
         <section className="rounded-2xl border border-obsidian-700/80 bg-obsidian-900/90 px-4 py-3.5">
           <div className="flex flex-wrap items-center justify-between gap-3">
@@ -272,6 +293,7 @@ export function App() {
               round={round}
               mode={mode}
               isRunning={isRunning}
+              displayElapsedMs={isRunning && mode === 'live' ? liveElapsedMs : round.elapsedMs}
               errorMessage={roundError}
               onStart={handleStartRound}
               onReset={handleResetRound}

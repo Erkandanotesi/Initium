@@ -35,10 +35,14 @@ export function isMockQueryForced(): boolean {
 export function getApiBaseUrl(): string | null {
   if (typeof window !== 'undefined') {
     const queryApi = new URLSearchParams(window.location.search).get('api')?.trim();
-    if (queryApi) return queryApi.replace(/\/+$/, '');
+    if (queryApi) {
+      if (queryApi === 'same-origin' || queryApi === '/') return '';
+      return queryApi.replace(/\/+$/, '');
+    }
   }
   const raw = import.meta.env.VITE_API_BASE_URL?.trim();
   if (!raw) return null;
+  if (raw === 'same-origin' || raw === '/') return '';
   return raw.replace(/\/+$/, '');
 }
 

@@ -49,6 +49,7 @@ export function X402Console({
   const [settled, setSettled] = useState<X402SettledResponse | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
+  const [stepElapsedMs, setStepElapsedMs] = useState(0);
 
   const getStepState = (stepNumber: number): StepState => {
     if (activeStep === 0) return 'idle';
@@ -63,31 +64,45 @@ export function X402Console({
     setError(null);
     setChallenge(null);
     setSettled(null);
+    setStepElapsedMs(0);
+
+    let stepTimer: number | null = null;
+    const stopStepTimer = () => {
+      if (stepTimer !== null) {
+        window.clearInterval(stepTimer);
+        stepTimer = null;
+      }
+    };
 
     try {
       // Step 1: Initial unpaid agent request
       setActiveStep(1);
-      await sleep(550);
+      await sleep(450);
 
       // Step 2: Receive HTTP 402 challenge
       setActiveStep(2);
       let nextChallenge: X402Challenge;
-      if (mode === 'live' && apiBaseUrl) {
+      if (mode === 'live' && apiBaseUrl !== null) {
         nextChallenge = await probeLiveX402Challenge(apiBaseUrl, {
           question: preset.question,
           optionA: preset.optionA,
           optionB: preset.optionB,
         });
       } else {
-        await sleep(700);
+        await sleep(600);
         nextChallenge = MOCK_BUNDLE.x402Dispute.http402Challenge;
       }
       setChallenge(nextChallenge);
 
       // Step 3: Sign/execute payment authorization and open+settle live round
       setActiveStep(3);
+      const stepStart = performance.now();
+      stepTimer = window.setInterval(() => {
+        setStepElapsedMs(Math.round(performance.now() - stepStart));
+      }, 100);
+
       let nextSettled: X402SettledResponse;
-      if (mode === 'live' && apiBaseUrl) {
+      if (mode === 'live' && apiBaseUrl !== null) {
         nextSettled = await submitLiveX402Payment(
           apiBaseUrl,
           {
@@ -106,15 +121,18 @@ export function X402Console({
           verdict: preset.honestChoice,
         };
       }
+      stopStepTimer();
 
       // Step 4: RoundSettled verdict
       setActiveStep(4);
-      await sleep(500);
+      await sleep(400);
       setSettled(nextSettled);
       setActiveStep(5);
     } catch (err) {
+      stopStepTimer();
       setError(err instanceof Error ? err.message : 'x402 çağrısı sırasında hata oluştu.');
     } finally {
+      stopStepTimer();
       setRunning(false);
     }
   }
@@ -174,8 +192,12 @@ export function X402Console({
       num: 3,
       title: '3. x402-facilitator.molandak.org İmzası',
       desc: settled
-        ? `Ödeme doğrulandı · Mod: ${settled.paymentMode}`
-        : 'Ajan gas ödemeden ödeme yetkisini imzalar; facilitator on-chain settlement yapar.',
+        ? settled.paymentMode === 'native-fallback'
+          ? 'On-chain Monad Testnet MON fallback doğrulandı (paymentMode: native-fallback)'
+          : `Ödeme doğrulandı · Mod: ${settled.paymentMode}`
+        : running && activeStep === 3
+          ? `On-chain ödeme + 6 sn Mizan turu sonuçlanıyor... (${(stepElapsedMs / 1000).toFixed(1)}s)`
+          : 'Ajan gas ödemeden ödeme yetkisini imzalar; facilitator on-chain settlement yapar.',
     },
     {
       num: 4,
