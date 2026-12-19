@@ -50,6 +50,16 @@ function parseIdParam(raw: string | string[] | undefined, name: string): number 
   return n;
 }
 
+// Root info endpoint for cloud health probes
+app.get("/", (_req: Request, res: Response) => {
+  res.json({
+    ok: true,
+    service: "initium-backend",
+    chainId: config.chainId,
+    health: "/api/health",
+  });
+});
+
 // 1. Health & network info
 app.get("/api/health", (_req: Request, res: Response) => {
   res.json({
@@ -191,8 +201,8 @@ app.post("/api/x402/anon-pass", (req: Request, res: Response) => {
   void handleX402AnonPass(req, res);
 });
 
-app.listen(config.port, () => {
-  console.log(`Initium backend listening on http://localhost:${config.port}`);
+app.listen(config.port, "0.0.0.0", () => {
+  console.log(`Initium backend listening on http://0.0.0.0:${config.port}`);
   console.log(`  chainId:        ${config.chainId}`);
   console.log(`  shadowAuction:  ${config.shadowAuctionAddress}`);
   console.log(`  relayerAddress: ${config.relayerAddress}`);

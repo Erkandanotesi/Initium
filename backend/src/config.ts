@@ -52,16 +52,17 @@ if (botKeysRaw.length < 4) {
   throw new Error(`BOT_PRIVATE_KEYS must contain at least 4 keys (found ${botKeysRaw.length})`);
 }
 
-const deployerPrivateKey = asHexKey(process.env.DEPLOYER_PRIVATE_KEY, "DEPLOYER_PRIVATE_KEY");
 const relayerPrivateKey = asHexKey(process.env.RELAYER_PRIVATE_KEY, "RELAYER_PRIVATE_KEY");
+const deployerPrivateKey = process.env.DEPLOYER_PRIVATE_KEY?.trim()
+  ? asHexKey(process.env.DEPLOYER_PRIVATE_KEY, "DEPLOYER_PRIVATE_KEY")
+  : relayerPrivateKey;
 const botPrivateKeys = botKeysRaw.map((k, i) => asHexKey(k, `BOT_PRIVATE_KEYS[${i}]`));
 
+const DEFAULT_SHADOW_AUCTION = "0xccb5205ac908f73eaba77c2ebfd59c162f3e0f03" as Address;
 const shadowAuctionAddress =
-  asOptionalAddress(process.env.SHADOW_AUCTION_ADDRESS) ?? asOptionalAddress(deployments.shadowAuction);
-
-if (!shadowAuctionAddress) {
-  throw new Error("SHADOW_AUCTION_ADDRESS is not set in .env or shared/deployments.json");
-}
+  asOptionalAddress(process.env.SHADOW_AUCTION_ADDRESS) ??
+  asOptionalAddress(deployments.shadowAuction) ??
+  DEFAULT_SHADOW_AUCTION;
 
 export const config = {
   chainId: Number(process.env.MONAD_CHAIN_ID ?? 10143),
@@ -71,8 +72,8 @@ export const config = {
   explorerBaseUrl: deployments.explorerBaseUrl || "https://testnet.monadexplorer.com",
   x402FacilitatorUrl:
     process.env.X402_FACILITATOR_URL || deployments.x402Facilitator || "https://x402-facilitator.molandak.org",
-  port: Number(process.env.BACKEND_PORT ?? 4000),
-  corsOrigin: process.env.CORS_ORIGIN || "*",
+  port: Number(process.env.PORT ?? process.env.BACKEND_PORT ?? 4000),
+  corsOrigin: process.env.CORS_ORIGIN || "https://initium-auction.vercel.app,http://localhost:5173",
   shadowAuctionAddress,
   deployerPrivateKey,
   deployerAddress: privateKeyToAccount(deployerPrivateKey).address,
