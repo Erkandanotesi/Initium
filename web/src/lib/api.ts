@@ -81,13 +81,13 @@ export async function checkHealth(): Promise<HealthResponse | null> {
   if (isForcedMockUrl()) {
     return null;
   }
-  const rawBase = (import.meta.env.VITE_API_BASE_URL ?? '').trim();
-  // If no explicit API base URL is configured, still probe same-origin quickly with a short timeout.
-  if (!rawBase && typeof window === 'undefined') {
+  const apiBase = getApiBaseUrl();
+  const timeoutMs = apiBase ? 6000 : 1500;
+  if (!apiBase && typeof window === 'undefined') {
     return null;
   }
   try {
-    const health = await fetchJson<HealthResponse>('/api/health', { method: 'GET' }, 1500);
+    const health = await fetchJson<HealthResponse>('/api/health', { method: 'GET' }, timeoutMs);
     if (health && health.ok && health.chainId === 10143) {
       return health;
     }
@@ -102,7 +102,7 @@ export async function listAuctionIdsApi(): Promise<number[]> {
     const res = await fetchJson<{ ok: boolean; auctionIds: number[] }>(
       '/api/auctions',
       { method: 'GET' },
-      3000,
+      6000,
     );
     if (res && Array.isArray(res.auctionIds)) {
       return res.auctionIds;
@@ -145,7 +145,7 @@ export async function getAuctionApi(
   const auction = await fetchJson<AuctionSnapshot>(
     `/api/auctions/${auctionId}`,
     { method: 'GET' },
-    3000,
+    6000,
   );
   return { ...auction, mode: 'live' };
 }

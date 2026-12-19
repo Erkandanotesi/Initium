@@ -11,9 +11,10 @@
 | :--- | :--- |
 | **Canlı Uygulama (Katılımcı `/`)** | [`https://initium-auction.vercel.app`](https://initium-auction.vercel.app) |
 | **Yönetici Paneli (`/host`)** | [`https://initium-auction.vercel.app/host`](https://initium-auction.vercel.app/host) *(`VITE_HOST_KEY` korumalı)* |
+| **Public Relayer Backend (Render)** | [`https://initium-backend-1ydy.onrender.com/api/health`](https://initium-backend-1ydy.onrender.com/api/health) *(`200 OK`)* |
 | **Kayıtlı Replay Yedeği** | [`https://initium-auction.vercel.app/?mock=1`](https://initium-auction.vercel.app/?mock=1) *(Gerçek Testnet tx hash'li Auction #3)* |
 | **Demo Videosu (≤ 90 sn)** | *(Çekim sonrası eklenecek)* |
-| **Doğrulanmış Kontrat (`exact_match`)** | [`0xccb5205ac908f73eaba77c2ebfd59c162f3e0f03`](https://testnet.monadexplorer.com/address/0xccb5205ac908f73eaba77c2ebfd59c162f3e0f03) |
+| **Doğrulanmış Kontrat (`exact_match`, `12.837 byte`)** | [`0xccb5205ac908f73eaba77c2ebfd59c162f3e0f03`](https://testnet.monadexplorer.com/address/0xccb5205ac908f73eaba77c2ebfd59c162f3e0f03) |
 | **Relayer (`tx.from`)** | [`0xb09e34Dd4AA20938A9781F1a23a3b8616008c7D6`](https://testnet.monadexplorer.com/address/0xb09e34Dd4AA20938A9781F1a23a3b8616008c7D6) |
 | **Deploy Tx** | [`0xb0d0ecec...3792d2`](https://testnet.monadexplorer.com/tx/0xb0d0ececebd4bf318854f93591a1694955a6538f81e43758bc2a0289203792d2) |
 
@@ -21,7 +22,7 @@
 
 ## Gerçek Monad Testnet Ölçümleri & Kanıtlar
 
-* **Testler:** `10 / 10` Foundry testi geçti (`invariant`, geçersiz imza, nonce replay, `minIncrement`, atomik outbid iadesi, anti-sniping, `claimWin`, `withdrawAnonymous`, ortaklık yaşam döngüsü, kazanma/kaybetme gizliliği).
+* **Testler:** `10 / 10` Foundry testi geçti (`256 run testFuzz_ValueConservation` invariant, geçersiz imza, nonce replay, `minIncrement`, atomik outbid iadesi, anti-sniping, `claimWin`, `withdrawAnonymous`, ortaklık yaşam döngüsü, kazanma/kaybetme gizliliği).
 * **Ortalama Teklif Onayı (`Auction #3`):** **`303 ms`**
 * **En Hızlı Ortak Teklif (`Bid #4 · ORTAK MÜHÜR #A1C0`):** **`187 ms`**
 * **On-Chain Gizlilik Kanıtı (Explorer):** Tüm işlemlerde `tx.from = Relayer`, ana cüzdan adresi zincirde yok.
@@ -32,6 +33,7 @@
 | Ortaklık #5 İlan Açılış | — | `0.065 + 0.065 MON` | [`0x8d5d92...f45213`](https://testnet.monadexplorer.com/tx/0x8d5d9241d4a653da025ea692d7d60e448ae9da0daf5f0c8bacb2f081b8f45213) |
 | Ortaklık #5 Katılım | — | `0.13 MON` havuz (`%50 / %50`) | [`0x6e8078...f3def6`](https://testnet.monadexplorer.com/tx/0x6e8078c1ea50141fb905448983e9ab93b1eb66f35af75c08cb2459e379f3def6) |
 | **Ortak Teklif #4 (`ORTAK MÜHÜR #A1C0 · 2 Ortak`)** | **`187 ms`** | **`0.11 MON` (`LEADING`)** | [`0x66be83...28b77a`](https://testnet.monadexplorer.com/tx/0x66be838276d58e3788d40c7d1697648c52f939e644be091213f95b5caf28b77a) |
+| Karşılıklı Açılış (`Reveal`) | — | Kazanan ortakların karşılıklı teslimat tescili | [`0xbb79c2...967b3`](https://testnet.monadexplorer.com/tx/0xbb79c2b9cdeb01cd8319cbb0011ba545548d35f0f967c5811c7eb6a5cc3967b3) |
 
 ---
 
