@@ -1,0 +1,21 @@
+# Ortam degiskenleri ve gizli anahtarlar (ASLA GIT'E ATMA)
+.env
+.env.*
+!.env.example
+
+# Node / Web / Engine
+node_modules/
+.next/
+dist/
+build/
+.vercel/
+
+# Foundry / Solidity
+out/
+cache/
+broadcast/
+
+# Sistem & Editor
+.DS_Store
+Thumbs.db
+*.log

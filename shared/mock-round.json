@@ -1,0 +1,170 @@
+{
+  "health": {
+    "status": "ok",
+    "chainId": 10143,
+    "activeRpc": "https://testnet-rpc.monad.xyz",
+    "x402Facilitator": "https://x402-facilitator.molandak.org",
+    "contractAddress": "0x0000000000000000000000000000000000000000",
+    "latestBlock": 48210512,
+    "mode": "mock"
+  },
+  "round": {
+    "roundId": 1,
+    "mode": "mock",
+    "question": "Bu teslimatta kurye paketi hasarsız ve zamanında teslim etti mi?",
+    "optionA": "EVET (Teslim edildi)",
+    "optionB": "HAYIR (İtiraz haklı)",
+    "phase": "SETTLED",
+    "blocksLeft": 0,
+    "commitEndBlock": 48210520,
+    "revealEndBlock": 48210528,
+    "votesA": 7,
+    "votesB": 3,
+    "winningChoice": 0,
+    "totalStakedMon": "0.1000",
+    "totalSlashedMon": "0.0300",
+    "rewardPerWinnerMon": "0.014285",
+    "settleTxHash": "0x0000000000000000000000000000000000000000000000000000000000000100",
+    "elapsedMs": 6120,
+    "totalGasUsed": "1480000",
+    "estimatedCostUsd": "0.014",
+    "explorerBaseUrl": "https://testnet.monadexplorer.com",
+    "jurors": [
+      {
+        "address": "0x1000000000000000000000000000000000000001",
+        "label": "Hakem #1",
+        "role": "honest",
+        "choice": 0,
+        "commitTx": "0x0000000000000000000000000000000000000000000000000000000000000101",
+        "revealTx": "0x0000000000000000000000000000000000000000000000000000000000000201",
+        "slashedMon": "0",
+        "payoutMon": "0.014285",
+        "status": "WON"
+      },
+      {
+        "address": "0x1000000000000000000000000000000000000002",
+        "label": "Hakem #2",
+        "role": "honest",
+        "choice": 0,
+        "commitTx": "0x0000000000000000000000000000000000000000000000000000000000000102",
+        "revealTx": "0x0000000000000000000000000000000000000000000000000000000000000202",
+        "slashedMon": "0",
+        "payoutMon": "0.014285",
+        "status": "WON"
+      },
+      {
+        "address": "0x1000000000000000000000000000000000000003",
+        "label": "Hakem #3",
+        "role": "honest",
+        "choice": 0,
+        "commitTx": "0x0000000000000000000000000000000000000000000000000000000000000103",
+        "revealTx": "0x0000000000000000000000000000000000000000000000000000000000000203",
+        "slashedMon": "0",
+        "payoutMon": "0.014285",
+        "status": "WON"
+      },
+      {
+        "address": "0x1000000000000000000000000000000000000004",
+        "label": "Hakem #4",
+        "role": "honest",
+        "choice": 0,
+        "commitTx": "0x0000000000000000000000000000000000000000000000000000000000000104",
+        "revealTx": "0x0000000000000000000000000000000000000000000000000000000000000204",
+        "slashedMon": "0",
+        "payoutMon": "0.014285",
+        "status": "WON"
+      },
+      {
+        "address": "0x1000000000000000000000000000000000000005",
+        "label": "Hakem #5",
+        "role": "honest",
+        "choice": 0,
+        "commitTx": "0x0000000000000000000000000000000000000000000000000000000000000105",
+        "revealTx": "0x0000000000000000000000000000000000000000000000000000000000000205",
+        "slashedMon": "0",
+        "payoutMon": "0.014285",
+        "status": "WON"
+      },
+      {
+        "address": "0x1000000000000000000000000000000000000006",
+        "label": "Hakem #6",
+        "role": "honest",
+        "choice": 0,
+        "commitTx": "0x0000000000000000000000000000000000000000000000000000000000000106",
+        "revealTx": "0x0000000000000000000000000000000000000000000000000000000000000206",
+        "slashedMon": "0",
+        "payoutMon": "0.014285",
+        "status": "WON"
+      },
+      {
+        "address": "0x1000000000000000000000000000000000000007",
+        "label": "Hakem #7",
+        "role": "honest",
+        "choice": 0,
+        "commitTx": "0x0000000000000000000000000000000000000000000000000000000000000107",
+        "revealTx": "0x0000000000000000000000000000000000000000000000000000000000000207",
+        "slashedMon": "0",
+        "payoutMon": "0.014285",
+        "status": "WON"
+      },
+      {
+        "address": "0x2000000000000000000000000000000000000008",
+        "label": "Trol #8",
+        "role": "troll",
+        "choice": 1,
+        "commitTx": "0x0000000000000000000000000000000000000000000000000000000000000108",
+        "revealTx": "0x0000000000000000000000000000000000000000000000000000000000000208",
+        "slashedMon": "0.0100",
+        "payoutMon": "0",
+        "status": "SLASHED"
+      },
+      {
+        "address": "0x2000000000000000000000000000000000000009",
+        "label": "Trol #9",
+        "role": "troll",
+        "choice": 1,
+        "commitTx": "0x0000000000000000000000000000000000000000000000000000000000000109",
+        "revealTx": "0x0000000000000000000000000000000000000000000000000000000000000209",
+        "slashedMon": "0.0100",
+        "payoutMon": "0",
+        "status": "SLASHED"
+      },
+      {
+        "address": "0x2000000000000000000000000000000000000010",
+        "label": "Trol #10",
+        "role": "troll",
+        "choice": 1,
+        "commitTx": "0x0000000000000000000000000000000000000000000000000000000000000110",
+        "revealTx": "0x0000000000000000000000000000000000000000000000000000000000000210",
+        "slashedMon": "0.0100",
+        "payoutMon": "0",
+        "status": "SLASHED"
+      }
+    ]
+  },
+  "x402Dispute": {
+    "http402Challenge": {
+      "status": 402,
+      "priceUsd": "0.01",
+      "network": "monad-testnet",
+      "chainId": 10143,
+      "facilitator": "https://x402-facilitator.molandak.org",
+      "description": "Mizan 6s Schelling micro-arbitration dispute fee ($0.01)"
+    },
+    "settledResponse": {
+      "paymentMode": "x402-facilitator",
+      "paymentTxHash": "0x0000000000000000000000000000000000000000000000000000000000000301",
+      "roundId": 1,
+      "verdict": 0,
+      "confidence": 0.7,
+      "settleTxHash": "0x0000000000000000000000000000000000000000000000000000000000000100",
+      "elapsedMs": 6120
+    }
+  },
+  "adminOracle": {
+    "operator": "0xAd00000000000000000000000000000000000001",
+    "originalOutcome": 0,
+    "tamperedOutcome": 1,
+    "note": "Tek imza ile sonuç anında değiştirildi — sıfır slashing, sıfır kanıt."
+  }
+}

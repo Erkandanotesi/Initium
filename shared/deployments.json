@@ -1,0 +1,13 @@
+{
+  "chainId": 10143,
+  "network": "Monad Testnet",
+  "mizanOracle": null,
+  "deployer": null,
+  "deployTxHash": null,
+  "verified": false,
+  "rpcPrimary": "https://testnet-rpc.monad.xyz",
+  "rpcFallback": "https://rpc-testnet.monadinfra.com",
+  "explorerBaseUrl": "https://testnet.monadexplorer.com",
+  "x402Facilitator": "https://x402-facilitator.molandak.org",
+  "updatedAt": null
+}
