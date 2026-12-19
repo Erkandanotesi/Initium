@@ -76,6 +76,77 @@
   animation: bid-in 0.5s ease-out;
 }
 
+@keyframes price-enter {
+  0% {
+    opacity: 0;
+    transform: translateY(-20px) scale(0.92);
+    color: #059669;
+  }
+  55% {
+    opacity: 1;
+    transform: translateY(2px) scale(1.04);
+    color: #059669;
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+    color: #020617;
+  }
+}
+
+.animate-price-enter {
+  animation: price-enter 0.52s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@keyframes price-demote-down {
+  0% {
+    opacity: 0.9;
+    transform: translateY(0) scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(46px) scale(0.42);
+  }
+}
+
+.animate-price-demote-down {
+  animation: price-demote-down 0.52s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+@keyframes bid-top-enter {
+  0% {
+    opacity: 0;
+    transform: translateY(-10px) scale(0.97);
+    background-color: #dcfce7;
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+    background-color: rgba(236, 253, 245, 0.45);
+  }
+}
+
+.animate-bid-top-enter {
+  animation: bid-top-enter 0.48s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@keyframes bid-shift-down {
+  0% {
+    opacity: 0.65;
+    transform: translateY(-26px) scale(1.08);
+    background-color: #f8fafc;
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+    background-color: transparent;
+  }
+}
+
+.animate-bid-shift-down {
+  animation: bid-shift-down 0.5s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
 ::-webkit-scrollbar {
   width: 6px;
   height: 6px;

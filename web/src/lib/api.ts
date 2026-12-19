@@ -19,9 +19,39 @@ import {
   joinMockSyndicate,
   placeMockBid,
   placeMockSyndicateBid,
+  parseMon,
   revealMockSyndicateWin,
   withdrawMockSyndicateShare,
 } from './mockEngine';
+
+function reconcileSnapshot(snap: AuctionSnapshot): AuctionSnapshot {
+  if (!snap.bids || snap.bids.length === 0) {
+    return snap;
+  }
+  let topBid = snap.bids[0]!;
+  let topAmount = parseMon(topBid.amountMon);
+  for (let i = 1; i < snap.bids.length; i++) {
+    const candidate = snap.bids[i]!;
+    const amount = parseMon(candidate.amountMon);
+    if (
+      amount > topAmount + 1e-9 ||
+      (Math.abs(amount - topAmount) <= 1e-9 && candidate.bidIndex > topBid.bidIndex)
+    ) {
+      topBid = candidate;
+      topAmount = amount;
+    }
+  }
+  if (topAmount > parseMon(snap.highestBidMon) + 1e-9) {
+    return {
+      ...snap,
+      highestBidMon: topBid.amountMon,
+      highestBidderTag: topBid.bidderTag,
+      highestBidderDisplay: topBid.displayTag,
+      bidCount: Math.max(snap.bidCount, snap.bids.length),
+    };
+  }
+  return snap;
+}
 
 export function isForcedMockUrl(): boolean {
   if (typeof window === 'undefined') return false;
@@ -41,7 +71,11 @@ export async function fetchMonBalance(address: string): Promise<string | null> {
   if (!address || !/^0x[0-9a-fA-F]{40}$/.test(address)) {
     return null;
   }
-  const rpcs = [deployments.rpcPrimary, deployments.rpcFallback].filter(Boolean);
+  const rpcs = [
+    deployments.rpcPrimary,
+    deployments.rpcFallback,
+    'https://monad-testnet.drpc.org',
+  ].filter(Boolean);
   for (const rpcUrl of rpcs) {
     const controller = new AbortController();
     const timer = window.setTimeout(() => controller.abort(), 5000);
@@ -96,6 +130,15 @@ function isRateLimitMessage(msg: string): boolean {
 function sanitizeErrorMessage(raw: string): string {
   if (isRateLimitMessage(raw)) {
     return 'Monad Testnet ağı şu an yoğun (hız sınırı). Birkaç saniye bekleyip tekrar deneyin.';
+  }
+  if (/missing or invalid parameters|insufficient funds/i.test(raw)) {
+    return 'İşlem şu an tamamlanamadı (ağ veya test bakiyesi güncelleniyor). Birkaç saniye sonra tekrar deneyin.';
+  }
+  if (/transaction reverted on-chain/i.test(raw)) {
+    return 'İşlem zincirde onaylanmadı (fiyat değişmiş olabilir). Güncel tutarla tekrar deneyin.';
+  }
+  if (/bidtoolow/i.test(raw)) {
+    return 'Teklif tutarı güncel minimumun altında. Güncel tutarla tekrar deneyin.';
   }
   const cutRaw = raw.split(/Raw Call Arguments:|Contract Call:|Version:\s*viem/i)[0]?.trim() || raw;
   if (cutRaw.length > 180) {
@@ -215,7 +258,7 @@ export async function createAuctionApi(
     true,
   );
   const auction = 'auction' in res ? res.auction : res;
-  return { ...auction, mode: 'live' };
+  return reconcileSnapshot({ ...auction, mode: 'live' });
 }
 
 export async function getAuctionApi(
@@ -231,7 +274,7 @@ export async function getAuctionApi(
     12000,
     true,
   );
-  return { ...auction, mode: 'live' };
+  return reconcileSnapshot({ ...auction, mode: 'live' });
 }
 
 export async function placeBidApi(
@@ -264,7 +307,7 @@ export async function placeBidApi(
     15000,
     true,
   );
-  return { ...res, auction: { ...res.auction, mode: 'live' } };
+  return { ...res, auction: reconcileSnapshot({ ...res.auction, mode: 'live' }) };
 }
 
 export async function startDemoWarApi(
@@ -280,7 +323,7 @@ export async function startDemoWarApi(
     25000,
     true,
   );
-  return { ...res, auction: { ...res.auction, mode: 'live' } };
+  return { ...res, auction: reconcileSnapshot({ ...res.auction, mode: 'live' }) };
 }
 
 export async function claimWinApi(
@@ -312,7 +355,7 @@ export async function claimWinApi(
     15000,
     true,
   );
-  return { ...res, auction: { ...res.auction, mode: 'live' } };
+  return { ...res, auction: reconcileSnapshot({ ...res.auction, mode: 'live' }) };
 }
 
 export async function createSyndicateApi(
@@ -350,7 +393,7 @@ export async function createSyndicateApi(
     15000,
     true,
   );
-  return { ...res, auction: { ...res.auction, mode: 'live' } };
+  return { ...res, auction: reconcileSnapshot({ ...res.auction, mode: 'live' }) };
 }
 
 export async function joinSyndicateApi(
@@ -385,7 +428,7 @@ export async function joinSyndicateApi(
     15000,
     true,
   );
-  return { ...res, auction: { ...res.auction, mode: 'live' } };
+  return { ...res, auction: reconcileSnapshot({ ...res.auction, mode: 'live' }) };
 }
 
 export async function placeSyndicateBidApi(
@@ -424,7 +467,7 @@ export async function placeSyndicateBidApi(
     15000,
     true,
   );
-  return { ...res, auction: { ...res.auction, mode: 'live' } };
+  return { ...res, auction: reconcileSnapshot({ ...res.auction, mode: 'live' }) };
 }
 
 export async function revealSyndicateApi(
@@ -463,7 +506,7 @@ export async function revealSyndicateApi(
     15000,
     true,
   );
-  return { ...res, auction: { ...res.auction, mode: 'live' } };
+  return { ...res, auction: reconcileSnapshot({ ...res.auction, mode: 'live' }) };
 }
 
 export async function withdrawSyndicateApi(
@@ -499,5 +542,5 @@ export async function withdrawSyndicateApi(
     15000,
     true,
   );
-  return { ...res, auction: { ...res.auction, mode: 'live' } };
+  return { ...res, auction: reconcileSnapshot({ ...res.auction, mode: 'live' }) };
 }

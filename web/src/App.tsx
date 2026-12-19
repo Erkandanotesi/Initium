@@ -50,7 +50,6 @@ import {
 import { TopSpeedPrivacyBar } from './components/TopSpeedPrivacyBar';
 import { HeroDuelSection, friendlyTag } from './components/HeroDuelSection';
 import { SyndicateBoard } from './components/SyndicateBoard';
-import { BidFeedAndExplorerProof } from './components/BidFeedAndExplorerProof';
 import {
   SettlementAndRevealModal,
   type SettlementModalMode,
@@ -1191,10 +1190,6 @@ export default function App() {
                     }}
                     busy={busy}
                   />
-                )}
-
-                {(snapshot.status === 'LIVE' || snapshot.bids.length > 0) && (
-                  <BidFeedAndExplorerProof snapshot={snapshot} />
                 )}
               </>
             )}
