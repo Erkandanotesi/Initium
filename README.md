@@ -9,9 +9,9 @@
 
 | Kalem | Bağlantı / Durum |
 | :--- | :--- |
-| **Canlı Uygulama (Katılımcı `/`)** | *(Vercel deploy sonrası eklenecek)* |
-| **Yönetici Paneli (`/host`)** | *(Vercel deploy sonrası eklenecek · `VITE_HOST_KEY` korumalı)* |
-| **Kayıtlı Replay Yedeği** | `/?mock=1` *(Gerçek Testnet tx hash'li Auction #3)* |
+| **Canlı Uygulama (Katılımcı `/`)** | [`https://initium-auction.vercel.app`](https://initium-auction.vercel.app) |
+| **Yönetici Paneli (`/host`)** | [`https://initium-auction.vercel.app/host`](https://initium-auction.vercel.app/host) *(`VITE_HOST_KEY` korumalı)* |
+| **Kayıtlı Replay Yedeği** | [`https://initium-auction.vercel.app/?mock=1`](https://initium-auction.vercel.app/?mock=1) *(Gerçek Testnet tx hash'li Auction #3)* |
 | **Demo Videosu (≤ 90 sn)** | *(Çekim sonrası eklenecek)* |
 | **Doğrulanmış Kontrat (`exact_match`)** | [`0xccb5205ac908f73eaba77c2ebfd59c162f3e0f03`](https://testnet.monadexplorer.com/address/0xccb5205ac908f73eaba77c2ebfd59c162f3e0f03) |
 | **Relayer (`tx.from`)** | [`0xb09e34Dd4AA20938A9781F1a23a3b8616008c7D6`](https://testnet.monadexplorer.com/address/0xb09e34Dd4AA20938A9781F1a23a3b8616008c7D6) |
