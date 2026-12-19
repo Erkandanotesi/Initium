@@ -19,8 +19,8 @@ export const monadTestnet = defineChain({
   name: "Monad Testnet",
   nativeCurrency: { name: "MON", symbol: "MON", decimals: 18 },
   rpcUrls: {
-    default: { http: [config.rpcPrimary, config.rpcFallback] },
-    public: { http: [config.rpcPrimary, config.rpcFallback] },
+    default: { http: [config.rpcPrimary, config.rpcFallback, config.rpcTertiary] },
+    public: { http: [config.rpcPrimary, config.rpcFallback, config.rpcTertiary] },
   },
   blockExplorers: {
     default: { name: "Monad Explorer", url: config.explorerBaseUrl },
@@ -48,9 +48,20 @@ const fallbackClient = createPublicClient({
   }),
 });
 
+const tertiaryClient = createPublicClient({
+  chain: monadTestnet,
+  cacheTime: 0,
+  pollingInterval: 200,
+  transport: http(config.rpcTertiary, {
+    timeout: 10_000,
+    retryCount: 0,
+  }),
+});
+
 const clients: Array<{ url: string; client: PublicClient }> = [
   { url: config.rpcPrimary, client: primaryClient },
   { url: config.rpcFallback, client: fallbackClient },
+  { url: config.rpcTertiary, client: tertiaryClient },
 ];
 
 let activeIndex = 0;
@@ -65,7 +76,10 @@ export function getActiveClient(): PublicClient {
 
 function isFailoverError(err: unknown): boolean {
   const msg = err instanceof Error ? err.message : String(err);
-  return /429|503|502|504|timeout|fetch failed|ECONNRESET|ENOTFOUND|rate limit|socket hang up|too many requests/i.test(
+  if (/insufficient funds|nonce too low|intrinsic gas|missing or invalid parameters|invalid params/i.test(msg)) {
+    return false;
+  }
+  return /429|503|502|504|timeout|fetch failed|ECONNRESET|ENOTFOUND|rate limit|socket hang up|too many requests|unexpected token|http request failed/i.test(
     msg,
   );
 }
@@ -167,7 +181,10 @@ export async function sendRawTxSyncWithFallback(signedTx: Hex): Promise<SendTxRe
         });
         return { hash: precomputedHash, receipt, usedSync: false, elapsedMs: Date.now() - startedAt, rpcUrl };
       }
-      if (isFailoverError(syncErr) || /insufficient funds|nonce too low|intrinsic gas/i.test(msg)) {
+      if (
+        isFailoverError(syncErr) ||
+        /insufficient funds|nonce too low|intrinsic gas|missing or invalid parameters|invalid params/i.test(msg)
+      ) {
         throw syncErr;
       }
     }
@@ -281,6 +298,44 @@ class AccountTxSender {
         }
       }
       throw new Error(`Failed to send ${params.functionName}`);
+    });
+  }
+
+  async sendValueTransfer(to: Address, value: bigint): Promise<SendTxResult> {
+    return this.enqueue(async () => {
+      const gasPrice = await getGasPrice();
+      const gas = 25_000n;
+
+      for (let attempt = 0; attempt < 2; attempt++) {
+        const nonce = await this.getNextNonce(attempt > 0);
+        try {
+          const signedTx = await this.account.signTransaction({
+            chainId: config.chainId,
+            to,
+            data: "0x",
+            value,
+            gas,
+            gasPrice,
+            nonce,
+            type: "legacy",
+          });
+          const res = await sendRawTxSyncWithFallback(signedTx);
+          this.nonce = nonce + 1;
+          if (res.receipt.status !== "success") {
+            throw new Error(`Value transfer reverted on-chain: ${res.hash}`);
+          }
+          return res;
+        } catch (err) {
+          const msg = err instanceof Error ? err.message : String(err);
+          if (attempt === 0 && /nonce too low|already known|replacement transaction underpriced/i.test(msg)) {
+            this.nonce = null;
+            continue;
+          }
+          this.nonce = null;
+          throw err;
+        }
+      }
+      throw new Error(`Failed to send value transfer to ${to}`);
     });
   }
 }

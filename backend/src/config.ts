@@ -69,6 +69,7 @@ export const config = {
   rpcPrimary: process.env.MONAD_TESTNET_RPC || deployments.rpcPrimary || "https://testnet-rpc.monad.xyz",
   rpcFallback:
     process.env.MONAD_TESTNET_RPC_FALLBACK || deployments.rpcFallback || "https://rpc-testnet.monadinfra.com",
+  rpcTertiary: process.env.MONAD_TESTNET_RPC_TERTIARY || "https://monad-testnet.drpc.org",
   explorerBaseUrl: deployments.explorerBaseUrl || "https://testnet.monadexplorer.com",
   x402FacilitatorUrl:
     process.env.X402_FACILITATOR_URL || deployments.x402Facilitator || "https://x402-facilitator.molandak.org",

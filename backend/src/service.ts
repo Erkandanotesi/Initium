@@ -14,7 +14,7 @@ import {
   signTopUpSyndicate,
   signWithdrawSyndicateShare,
 } from "./eip712.js";
-import { botSenders, relayerSender, sleep, withRpcFailover } from "./rpc.js";
+import { botSenders, deployerSender, relayerSender, sleep, withRpcFailover } from "./rpc.js";
 import type { AuctionSnapshot, BidRecord, SyndicateRevealInfo, SyndicateSnapshot } from "./types.js";
 
 const DEFAULT_CLASSIC_COMPARISON: AuctionSnapshot["classicComparison"] = {
@@ -63,6 +63,7 @@ interface AuctionMeta {
   createTxHash?: Hex;
   bids: BidRecord[];
   syndicateIds: number[];
+  syndicatesScanned: boolean;
   antiSnipeExtensions: number;
   totalGasUsed: bigint;
   confirmSamplesMs: number[];
@@ -78,6 +79,13 @@ interface AuctionMeta {
 
 const auctionMetaMap = new Map<number, AuctionMeta>();
 const syndicateMetaMap = new Map<number, SyndicateMeta>();
+const snapshotCache = new Map<number, { snapshot: AuctionSnapshot; fetchedAt: number }>();
+const inFlightSnapshots = new Map<number, Promise<AuctionSnapshot>>();
+const SNAPSHOT_CACHE_TTL_MS = 1500;
+
+function invalidateSnapshotCache(auctionIdNum: number): void {
+  snapshotCache.delete(auctionIdNum);
+}
 
 export function formatShortHex(hex: string): string {
   const clean = hex.startsWith("0x") ? hex.slice(2) : hex;
@@ -113,6 +121,7 @@ function getOrCreateMeta(auctionId: number): AuctionMeta {
         "Fiyat %100 şeffaf ve 0.6s senkron finality ile canlı güncellenir; teklifçilerin ve ortakların kimliği yalnızca kazanma halinde açılır.",
       bids: [],
       syndicateIds: [],
+      syndicatesScanned: false,
       antiSnipeExtensions: 0,
       totalGasUsed: 0n,
       confirmSamplesMs: [],
@@ -232,18 +241,65 @@ async function readAnonBalance(bidderTag: Hex): Promise<bigint> {
   );
 }
 
+async function readNativeBalance(addr: Address): Promise<bigint> {
+  return withRpcFailover((c) => c.getBalance({ address: addr }));
+}
+
+async function ensureSenderFunded(
+  sender: (typeof botSenders)[number],
+  deficit: bigint,
+): Promise<boolean> {
+  const gasBuffer = parseEther("0.05");
+  const required = deficit + gasBuffer;
+  const bal = await readNativeBalance(sender.account.address);
+  if (bal >= required) return true;
+
+  if (deployerSender.account.address.toLowerCase() === sender.account.address.toLowerCase()) {
+    throw new Error("Fonlama cüzdanında yeterli test MON yok");
+  }
+
+  const topUpAmount = deficit + parseEther("2.0");
+  const deployerBal = await readNativeBalance(deployerSender.account.address);
+  if (deployerBal < topUpAmount + gasBuffer) {
+    throw new Error("Fonlama cüzdanında yeterli test MON yok");
+  }
+  await deployerSender.sendValueTransfer(sender.account.address, topUpAmount);
+  return true;
+}
+
 async function ensureTagFunded(bidderTag: Hex, minWei: bigint, meta: AuctionMeta, botIdx?: number): Promise<void> {
   const current = await readAnonBalance(bidderTag);
   if (current >= minWei) return;
   const deficit = minWei - current;
-  const sender = pickBotSender(botIdx);
+  const gasBuffer = parseEther("0.05");
+  const required = deficit + gasBuffer;
+
+  let sender = pickBotSender(botIdx);
+  if (botIdx === undefined) {
+    const startIdx = fundRoundRobin % botSenders.length;
+    for (let i = 0; i < botSenders.length; i++) {
+      const candidate = botSenders[(startIdx + i) % botSenders.length];
+      try {
+        const candBal = await readNativeBalance(candidate.account.address);
+        if (candBal >= required) {
+          sender = candidate;
+          break;
+        }
+      } catch {
+        // try next candidate
+      }
+    }
+  }
+
+  await ensureSenderFunded(sender, deficit);
+
   const res = await sender.sendContractTx({
     to: config.shadowAuctionAddress,
     abi: shadowAuctionAbi,
     functionName: "depositForTag",
     args: [bidderTag],
     value: deficit,
-    gas: 120_000n,
+    gas: 100_000n,
   });
   recordTelemetry(meta, res.elapsedMs, res.receipt.gasUsed);
 }
@@ -301,7 +357,41 @@ export async function listAuctionIds(): Promise<number[]> {
   return ids;
 }
 
+function refreshDynamicSnapshotFields(snapshot: AuctionSnapshot): AuctionSnapshot {
+  const nowUnix = Math.floor(Date.now() / 1000);
+  const remainingSec = Math.max(0, snapshot.endTimeUnix - nowUnix);
+  const status: AuctionSnapshot["status"] = snapshot.claim.claimed
+    ? "CLAIMED"
+    : remainingSec === 0
+      ? "ENDED"
+      : "LIVE";
+  return { ...snapshot, remainingSec, status };
+}
+
 export async function getAuctionSnapshot(auctionIdNum: number): Promise<AuctionSnapshot> {
+  const cached = snapshotCache.get(auctionIdNum);
+  if (cached && Date.now() - cached.fetchedAt < SNAPSHOT_CACHE_TTL_MS) {
+    return refreshDynamicSnapshotFields(cached.snapshot);
+  }
+  const existingPromise = inFlightSnapshots.get(auctionIdNum);
+  if (existingPromise) {
+    const snap = await existingPromise;
+    return refreshDynamicSnapshotFields(snap);
+  }
+
+  const fetchPromise = fetchAuctionSnapshot(auctionIdNum)
+    .then((snapshot) => {
+      snapshotCache.set(auctionIdNum, { snapshot, fetchedAt: Date.now() });
+      return snapshot;
+    })
+    .finally(() => {
+      inFlightSnapshots.delete(auctionIdNum);
+    });
+  inFlightSnapshots.set(auctionIdNum, fetchPromise);
+  return fetchPromise;
+}
+
+async function fetchAuctionSnapshot(auctionIdNum: number): Promise<AuctionSnapshot> {
   const auctionId = BigInt(auctionIdNum);
   const onChain = await readOnChainAuction(auctionId);
   if (onChain.seller === "0x0000000000000000000000000000000000000000") {
@@ -331,15 +421,16 @@ export async function getAuctionSnapshot(auctionIdNum: number): Promise<AuctionS
   }
   const leaderIsSyn = leaderSynId > 0n;
 
-  // Build syndicates array from metadata OR scan chain if backend restarted
-  if (meta.syndicateIds.length === 0) {
+  // Build syndicates array from metadata OR scan chain once if backend restarted
+  if (!meta.syndicatesScanned) {
     const nextSyn = Number(await readNextSyndicateId());
     for (let sid = 1; sid < nextSyn; sid++) {
       const s = await readOnChainSyndicate(BigInt(sid));
-      if (Number(s.auctionId) === auctionIdNum) {
+      if (Number(s.auctionId) === auctionIdNum && !meta.syndicateIds.includes(sid)) {
         meta.syndicateIds.push(sid);
       }
     }
+    meta.syndicatesScanned = true;
   }
 
   const syndicates: SyndicateSnapshot[] = [];
@@ -420,16 +511,62 @@ export async function getAuctionSnapshot(auctionIdNum: number): Promise<AuctionS
     syndicates.push(item);
   }
 
-  // Update bid statuses dynamically against on-chain leader
+  // Reconcile leader against recorded confirmed bids so RPC lag cannot show 0.00 MON behind live bids
+  let bestRecordedIdx = -1;
+  let bestRecordedWei = 0n;
+  for (let i = 0; i < meta.bids.length; i++) {
+    const b = meta.bids[i]!;
+    let wei = 0n;
+    try {
+      wei = parseEther(b.amountMon);
+    } catch {
+      wei = 0n;
+    }
+    if (
+      wei > bestRecordedWei ||
+      (wei === bestRecordedWei &&
+        bestRecordedIdx >= 0 &&
+        b.bidIndex >= meta.bids[bestRecordedIdx]!.bidIndex)
+    ) {
+      bestRecordedWei = wei;
+      bestRecordedIdx = i;
+    }
+  }
+
+  const bestRecorded = bestRecordedIdx >= 0 ? meta.bids[bestRecordedIdx]! : null;
+  const useRecordedLeader = bestRecorded !== null && bestRecordedWei > onChain.highestBid;
+
+  const effectiveHighestBidWei = useRecordedLeader ? bestRecordedWei : onChain.highestBid;
+  const effectiveHasLeader = useRecordedLeader ? true : hasLeader;
+  const effectiveHighestBidderTag = useRecordedLeader ? (bestRecorded.bidderTag as Hex) : onChain.highestBidderTag;
+  const effectiveLeaderIsSyn = useRecordedLeader ? bestRecorded.isSyndicate : leaderIsSyn;
+  const effectiveHighestBidderDisplay = effectiveHasLeader
+    ? useRecordedLeader
+      ? bestRecorded.displayTag
+      : effectiveLeaderIsSyn
+        ? formatSyndicateDisplayTag(effectiveHighestBidderTag, true)
+        : formatSingleDisplayTag(effectiveHighestBidderTag)
+    : null;
+
+  // Update bid statuses dynamically against reconciled leader
   const bids: BidRecord[] = meta.bids.map((b, idx) => {
-    const isLatestLeader =
-      idx === meta.bids.length - 1 &&
-      hasLeader &&
-      b.bidderTag.toLowerCase() === onChain.highestBidderTag.toLowerCase();
+    let bidWei = 0n;
+    try {
+      bidWei = parseEther(b.amountMon);
+    } catch {
+      bidWei = 0n;
+    }
+    const isTopLeader =
+      effectiveHasLeader &&
+      (useRecordedLeader
+        ? idx === bestRecordedIdx
+        : bidWei === effectiveHighestBidWei &&
+          b.bidderTag.toLowerCase() === effectiveHighestBidderTag.toLowerCase() &&
+          (bestRecordedIdx < 0 || idx === bestRecordedIdx || b.bidIndex === meta.bids[bestRecordedIdx]!.bidIndex));
     return {
       ...b,
-      status: isLatestLeader ? (ended ? "WON" : "LEADING") : "OUTBID",
-      refunded: !isLatestLeader,
+      status: isTopLeader ? (ended ? "WON" : "LEADING") : "OUTBID",
+      refunded: !isTopLeader,
     };
   });
 
@@ -452,13 +589,9 @@ export async function getAuctionSnapshot(auctionIdNum: number): Promise<AuctionS
     status,
     startPriceMon: formatMon(onChain.startPrice),
     minIncrementMon: formatMon(onChain.minIncrement),
-    highestBidMon: formatMon(onChain.highestBid),
-    highestBidderTag: hasLeader ? onChain.highestBidderTag : null,
-    highestBidderDisplay: hasLeader
-      ? leaderIsSyn
-        ? formatSyndicateDisplayTag(onChain.highestBidderTag, true)
-        : formatSingleDisplayTag(onChain.highestBidderTag)
-      : null,
+    highestBidMon: formatMon(effectiveHighestBidWei),
+    highestBidderTag: effectiveHasLeader ? effectiveHighestBidderTag : null,
+    highestBidderDisplay: effectiveHighestBidderDisplay,
     bidCount: bids.length,
     antiSnipeWindowSec: Number(onChain.antiSnipeWindow),
     antiSnipeExtensions: meta.antiSnipeExtensions,
@@ -527,6 +660,7 @@ export async function createAuction(input: {
   meta.itemDescription = itemDescription;
   meta.createTxHash = res.hash;
   recordTelemetry(meta, res.elapsedMs, res.receipt.gasUsed);
+  invalidateSnapshotCache(auctionId);
 
   return getAuctionSnapshot(auctionId);
 }
@@ -550,6 +684,23 @@ export async function placeSingleBid(
   const meta = getOrCreateMeta(auctionIdNum);
   const onChainBefore = await readOnChainAuction(auctionId);
   const bidAmount = parseMonToWei(input.amountMon ?? input.bidAmountMon, "amountMon");
+
+  const onChainMin =
+    onChainBefore.highestBid === 0n ? onChainBefore.startPrice : onChainBefore.highestBid + onChainBefore.minIncrement;
+  let recordedHighestWei = 0n;
+  for (const b of meta.bids) {
+    try {
+      const w = parseEther(b.amountMon);
+      if (w > recordedHighestWei) recordedHighestWei = w;
+    } catch {
+      // ignore malformed recorded amount
+    }
+  }
+  const recordedMin = recordedHighestWei > 0n ? recordedHighestWei + onChainBefore.minIncrement : onChainBefore.startPrice;
+  const minRequired = recordedMin > onChainMin ? recordedMin : onChainMin;
+  if (bidAmount < minRequired) {
+    throw new Error(`Teklif tutarı güncel minimumun altında (min: ${formatMon(minRequired)} MON).`);
+  }
 
   let ephemeralAddr: Address;
   let bidderTag: Hex;
@@ -608,6 +759,7 @@ export async function placeSingleBid(
   };
   meta.bids.push(bid);
   meta.lastSingleWinnerTag = bidderTag;
+  invalidateSnapshotCache(auctionIdNum);
 
   return { bid, auction: await getAuctionSnapshot(auctionIdNum) };
 }
@@ -689,6 +841,7 @@ export async function createSyndicateListing(
     creatorSession: session,
   });
   recordTelemetry(meta, res.elapsedMs, res.receipt.gasUsed);
+  invalidateSnapshotCache(auctionIdNum);
 
   const auction = await getAuctionSnapshot(auctionIdNum);
   const syndicate = auction.syndicates.find((s) => s.syndicateId === syndicateId)!;
@@ -768,6 +921,7 @@ export async function joinSyndicate(
   syndicateMetaMap.set(syndicateIdNum, existing);
   if (!meta.syndicateIds.includes(syndicateIdNum)) meta.syndicateIds.push(syndicateIdNum);
   recordTelemetry(meta, res.elapsedMs, res.receipt.gasUsed);
+  invalidateSnapshotCache(auctionIdNum);
 
   const auction = await getAuctionSnapshot(auctionIdNum);
   const syndicate = auction.syndicates.find((s) => s.syndicateId === syndicateIdNum)!;
@@ -888,6 +1042,7 @@ export async function placeSyndicateBid(
     extendedTimer: extended,
   };
   meta.bids.push(bid);
+  invalidateSnapshotCache(auctionIdNum);
 
   const auction = await getAuctionSnapshot(auctionIdNum);
   const syndicate = auction.syndicates.find((s) => s.syndicateId === syndicateIdNum)!;
@@ -945,6 +1100,7 @@ export async function claimSingleWin(
   meta.claimIsSyndicate = false;
   meta.claimSyndicateId = null;
   recordTelemetry(meta, res.elapsedMs, res.receipt.gasUsed);
+  invalidateSnapshotCache(auctionIdNum);
 
   const auction = await getAuctionSnapshot(auctionIdNum);
   return { claim: auction.claim, auction };
@@ -1037,6 +1193,7 @@ export async function revealSyndicateWin(
     meta.claimSyndicateId = syndicateIdNum;
   }
   recordTelemetry(meta, res.elapsedMs, res.receipt.gasUsed);
+  invalidateSnapshotCache(auctionIdNum);
 
   const auction = await getAuctionSnapshot(auctionIdNum);
   const syndicate = auction.syndicates.find((s) => s.syndicateId === syndicateIdNum)!;
@@ -1101,6 +1258,7 @@ export async function withdrawSyndicateShare(
   });
 
   recordTelemetry(meta, res.elapsedMs, res.receipt.gasUsed);
+  invalidateSnapshotCache(auctionIdNum);
   const auction = await getAuctionSnapshot(auctionIdNum);
   return { withdrawnMon: formatMon(payout), txHash: res.hash, auction };
 }
