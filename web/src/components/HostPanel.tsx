@@ -1,12 +1,12 @@
 import { useState } from 'react';
 import {
   ArrowLeft,
+  Bot,
   Check,
   Clock,
   Copy,
   Eye,
   Lock,
-  Play,
   RefreshCw,
   RotateCcw,
   Square,
@@ -26,9 +26,11 @@ interface HostPanelProps {
   onLock: () => void;
   onCreateAuction: (input: CreateAuctionInput) => Promise<void>;
   onToggleAllowSyndicate: (next: boolean) => void;
-  onStartDemoWar: () => void;
-  warRunning: boolean;
-  warStepLabel: string | null;
+  autoBotsEnabled: boolean;
+  onToggleAutoBots: (next: boolean) => void;
+  botIdleSec: number;
+  onChangeBotIdleSec: (sec: number) => void;
+  botStatusText: string | null;
   onEndAuctionNow: () => void;
   onResetDemo: () => void;
   onOpenBidderView: () => void;
@@ -60,9 +62,11 @@ export function HostPanel({
   onLock,
   onCreateAuction,
   onToggleAllowSyndicate,
-  onStartDemoWar,
-  warRunning,
-  warStepLabel,
+  autoBotsEnabled,
+  onToggleAutoBots,
+  botIdleSec,
+  onChangeBotIdleSec,
+  botStatusText,
   onEndAuctionNow,
   onResetDemo,
   onOpenBidderView,
@@ -369,26 +373,73 @@ export function HostPanel({
           </button>
         </div>
 
-        {/* Optional Bot Test Action with clear explanation */}
+        {/* 2-Bot Idle Auto-Bidder & Auto-Partnership Control */}
         <div className="mt-3 rounded-2xl border border-slate-200 bg-slate-50 p-3.5">
-          <button
-            type="button"
-            onClick={onStartDemoWar}
-            disabled={warRunning || busy || !isLive}
-            className="flex min-h-[44px] w-full items-center justify-center gap-1.5 rounded-xl bg-monad-600 px-3 text-xs font-semibold text-white transition hover:bg-monad-500 disabled:opacity-45"
-          >
-            <Play className="h-3.5 w-3.5 fill-current" />
-            {warRunning ? 'Bot yarışı sürüyor...' : '4 Botla Test Yarışı Başlat'}
-          </button>
-          <p className="mt-2 text-[11px] leading-relaxed text-slate-500">
-            Yalnızca demo/test için 4 sanal botun art arda teklif verip ortaklık kurmasını sağlar.
-            Gerçek katılımcılar teklif verecekse buna basmanıza gerek yok.
-          </p>
-        </div>
+          <div className="flex items-center justify-between gap-3">
+            <div className="flex min-w-0 items-center gap-2.5">
+              <div
+                className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl ${
+                  autoBotsEnabled
+                    ? 'bg-monad-600 text-white'
+                    : 'bg-white text-slate-600 ring-1 ring-slate-200'
+                }`}
+              >
+                <Bot className="h-4 w-4" />
+              </div>
+              <div className="min-w-0">
+                <p className="text-xs font-bold text-slate-950">Otomatik Test Botları (2 Bot)</p>
+                <p className="text-[11px] text-slate-500">
+                  {autoBotsEnabled ? `Aktif · ${botIdleSec} sn bekleme` : 'Kapalı'}
+                </p>
+              </div>
+            </div>
 
-        {warStepLabel && (
-          <p className="mt-3 text-center text-xs font-medium text-monad-600">{warStepLabel}</p>
-        )}
+            <button
+              type="button"
+              onClick={() => onToggleAutoBots(!autoBotsEnabled)}
+              role="switch"
+              aria-checked={autoBotsEnabled}
+              aria-label="Otomatik test botlarını aç/kapat"
+              className={`relative inline-flex h-6 w-11 shrink-0 rounded-full transition ${
+                autoBotsEnabled ? 'bg-monad-600' : 'bg-slate-300'
+              }`}
+            >
+              <span
+                className={`inline-block h-5 w-5 translate-y-0.5 rounded-full bg-white shadow-sm transition ${
+                  autoBotsEnabled ? 'translate-x-5' : 'translate-x-0.5'
+                }`}
+              />
+            </button>
+          </div>
+
+          <div className="mt-3 grid grid-cols-3 gap-1.5">
+            {[6, 10, 15].map((sec) => (
+              <button
+                key={sec}
+                type="button"
+                onClick={() => onChangeBotIdleSec(sec)}
+                className={`min-h-[34px] rounded-lg border text-[11px] font-semibold transition ${
+                  botIdleSec === sec
+                    ? 'border-slate-950 bg-slate-950 text-white'
+                    : 'border-slate-200 bg-white text-slate-600 hover:border-slate-300'
+                }`}
+              >
+                {sec} sn
+              </button>
+            ))}
+          </div>
+
+          <p className="mt-2.5 text-[11px] leading-relaxed text-slate-500">
+            Belirtilen süre teklif gelmezse 2 test botu (her biri 0.50 MON bütçeli) teklifi
+            artırır; paraları tek başına yetmezse aralarında ortaklık kurar.
+          </p>
+
+          {botStatusText && (
+            <p className="mt-2 rounded-lg bg-white px-2.5 py-1.5 text-[11px] font-medium text-monad-600 ring-1 ring-slate-200">
+              {botStatusText}
+            </p>
+          )}
+        </div>
 
         {/* Mock-only end/reset controls */}
         {!isRealLiveMode && (

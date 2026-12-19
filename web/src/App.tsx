@@ -7,6 +7,7 @@ import type {
   SyndicateRecord,
 } from './types/initium';
 import {
+  createEphemeralIdentity,
   loadOrCreateEphemeralIdentity,
   rotateEphemeralIdentity,
   signEphemeralAction,
@@ -19,12 +20,11 @@ import {
 } from './lib/budget';
 import {
   SHARED_MOCK_STORAGE_KEY,
-  buildMockDemoWarSteps,
   clearSharedMockSnapshot,
-  createMockAuction,
   finalizeMockAuctionNow,
   formatMon,
   getInitialMockSnapshot,
+  getMinNextBid,
   getRecordedReplaySnapshot,
   loadSharedMockSnapshot,
   parseMon,
@@ -45,11 +45,10 @@ import {
   placeBidApi,
   placeSyndicateBidApi,
   revealSyndicateApi,
-  startDemoWarApi,
   withdrawSyndicateApi,
 } from './lib/api';
 import { TopSpeedPrivacyBar } from './components/TopSpeedPrivacyBar';
-import { HeroDuelSection } from './components/HeroDuelSection';
+import { HeroDuelSection, friendlyTag } from './components/HeroDuelSection';
 import { SyndicateBoard } from './components/SyndicateBoard';
 import { BidFeedAndExplorerProof } from './components/BidFeedAndExplorerProof';
 import {
@@ -59,6 +58,7 @@ import {
 import { EngineeringAndLimits } from './components/EngineeringAndLimits';
 import { HostPanel } from './components/HostPanel';
 import { AuctionsList } from './components/AuctionsList';
+import { PartnershipPopup } from './components/PartnershipPopup';
 
 type AppTab = 'auction' | 'auctions';
 
@@ -127,16 +127,32 @@ export default function App() {
   const [refreshing, setRefreshing] = useState(false);
   const [pendingAuctionId, setPendingAuctionId] = useState<number | null>(null);
   const [syncWarning, setSyncWarning] = useState<string | null>(null);
-  const [warRunning, setWarRunning] = useState(false);
-  const [warStepLabel, setWarStepLabel] = useState<string | null>(null);
+  const [autoBotsEnabled, setAutoBotsEnabled] = useState(false);
+  const [botIdleSec, setBotIdleSec] = useState(10);
+  const [botStatusText, setBotStatusText] = useState<string | null>(null);
+  const [partnershipNotice, setPartnershipNotice] = useState<string | null>(null);
   const [toast, setToast] = useState<ToastMessage | null>(null);
 
   const [modalOpen, setModalOpen] = useState(false);
   const [modalMode, setModalMode] = useState<SettlementModalMode>('reveal');
   const [modalSyndicateId, setModalSyndicateId] = useState<number | null>(null);
 
-  const warTimersRef = useRef<number[]>([]);
   const toastTimerRef = useRef<number | null>(null);
+  const partnershipTimerRef = useRef<number | null>(null);
+  const seenMatchedSyndicatesRef = useRef<Map<number, Set<number>>>(new Map());
+  const lastActivityMsRef = useRef<number>(Date.now());
+  const lastActivitySigRef = useRef<string>('');
+  const botInFlightRef = useRef(false);
+  const botSessionsRef = useRef<{
+    auctionId: number;
+    botA: EphemeralIdentity;
+    botB: EphemeralIdentity;
+    botAOnChainTag?: string;
+    botBOnChainTag?: string;
+    lastBotSlot: 0 | 1;
+  } | null>(null);
+  const snapshotRef = useRef<AuctionSnapshot>(snapshot);
+  snapshotRef.current = snapshot;
 
   const isHostView = isHostPathname(pathname);
 
@@ -187,10 +203,48 @@ export default function App() {
     toastTimerRef.current = window.setTimeout(() => setToast(null), 3800);
   }, []);
 
-  const clearWarTimers = useCallback(() => {
-    warTimersRef.current.forEach((id) => window.clearTimeout(id));
-    warTimersRef.current = [];
+  const showPartnershipPopup = useCallback((creatorDisplay: string, partnerDisplay: string) => {
+    const text = `${friendlyTag(creatorDisplay)} ve ${friendlyTag(partnerDisplay)} ortaklık kurdu!`;
+    setPartnershipNotice(text);
+    if (partnershipTimerRef.current) {
+      window.clearTimeout(partnershipTimerRef.current);
+    }
+    partnershipTimerRef.current = window.setTimeout(() => setPartnershipNotice(null), 5500);
   }, []);
+
+  // Track activity timestamp for idle bot engine & emit global partnership popup on any newly matched syndicate
+  useEffect(() => {
+    const sig = `${snapshot.auctionId}:${snapshot.bidCount}:${snapshot.highestBidMon}:${snapshot.syndicates
+      .map((s) => `${s.syndicateId}:${s.status}:${s.partnerTag ?? ''}`)
+      .join(',')}`;
+    if (lastActivitySigRef.current !== sig) {
+      lastActivitySigRef.current = sig;
+      lastActivityMsRef.current = Date.now();
+    }
+
+    const existingSet = seenMatchedSyndicatesRef.current.get(snapshot.auctionId);
+    const matchedNow = snapshot.syndicates.filter(
+      (s) => s.partnerTag && s.status !== 'OPEN_LISTING' && s.status !== 'CANCELLED',
+    );
+    if (!existingSet) {
+      // Seed initially seen partnerships without popping up old ones on page load
+      seenMatchedSyndicatesRef.current.set(
+        snapshot.auctionId,
+        new Set(matchedNow.map((s) => s.syndicateId)),
+      );
+      return;
+    }
+
+    for (const syn of matchedNow) {
+      if (!existingSet.has(syn.syndicateId)) {
+        existingSet.add(syn.syndicateId);
+        showPartnershipPopup(
+          syn.creatorDisplayTag,
+          syn.partnerDisplayTag ?? 'Gizli Katılımcı',
+        );
+      }
+    }
+  }, [snapshot, showPartnershipPopup]);
 
   useEffect(() => {
     let active = true;
@@ -220,13 +274,12 @@ export default function App() {
     })();
     return () => {
       active = false;
-      clearWarTimers();
     };
-  }, [clearWarTimers]);
+  }, []);
 
   const syncLatestAuction = useCallback(
     async (force = false) => {
-      if (!liveBackendReady || (!force && (document.hidden || busy || warRunning))) return;
+      if (!liveBackendReady || (!force && (document.hidden || busy || botInFlightRef.current))) return;
       if (force) setRefreshing(true);
       try {
         const ids = await listAuctionIdsApi();
@@ -278,7 +331,6 @@ export default function App() {
     [
       liveBackendReady,
       busy,
-      warRunning,
       snapshot.auctionId,
       snapshot.status,
       pendingAuctionId,
@@ -375,9 +427,8 @@ export default function App() {
   };
 
   const handleResetDemo = () => {
-    clearWarTimers();
-    setWarRunning(false);
-    setWarStepLabel(null);
+    setAutoBotsEnabled(false);
+    setBotStatusText(null);
     setModalOpen(false);
     clearSharedMockSnapshot();
     const fresh = isForcedMockUrl() ? getRecordedReplaySnapshot() : getInitialMockSnapshot();
@@ -396,17 +447,14 @@ export default function App() {
   };
 
   const handleEndAuctionNow = () => {
-    clearWarTimers();
-    setWarRunning(false);
-    setWarStepLabel(null);
+    setAutoBotsEnabled(false);
+    setBotStatusText(null);
     setSnapshot((prev) => finalizeMockAuctionNow(prev));
     showToast('success', 'Açık artırma bitirildi.');
   };
 
   const handleCreateNewAuction = async (input: CreateAuctionInput) => {
-    clearWarTimers();
-    setWarRunning(false);
-    setWarStepLabel(null);
+    setBotStatusText(null);
     setBusy(true);
     try {
       const next = await createAuctionApi(
@@ -415,7 +463,9 @@ export default function App() {
         snapshot.auctionId,
         getExpectedHostKey(),
       );
+      setViewingHistoryId(null);
       setSnapshot(next);
+      lastActivityMsRef.current = Date.now();
       showToast('success', `"${next.title}" başlatıldı!`);
       void handleRefreshBalance();
     } catch (err) {
@@ -425,72 +475,258 @@ export default function App() {
     }
   };
 
-  const handleStartDemoWar = async () => {
-    if (warRunning || busy) return;
-    if (liveBackendReady && snapshot.mode === 'live') {
-      setWarRunning(true);
-      setWarStepLabel('Canlı yarış sürüyor...');
-      try {
-        const res = await startDemoWarApi(snapshot.auctionId, getExpectedHostKey());
-        setSnapshot(res.auction);
-        setWarStepLabel('Yarış tamamlandı.');
-        showToast('success', 'Canlı yarış tamamlandı.');
-      } catch (err) {
-        showToast('error', err instanceof Error ? err.message : 'Yarış başlatılamadı.');
-        setWarStepLabel(null);
-      } finally {
-        setWarRunning(false);
-      }
-      return;
+  // Admin 2-bot idle auto-bidder with automatic partnership when solo 0.50 MON cap is exceeded
+  useEffect(() => {
+    if (!isHostView || !hostUnlocked || !autoBotsEnabled) {
+      setBotStatusText(null);
+      return undefined;
+    }
+    if (snapshot.status !== 'LIVE') {
+      setBotStatusText('Müzayede aktif değil — yeni müzayede başlayınca devam eder.');
+      return undefined;
     }
 
-    clearWarTimers();
-    setWarRunning(true);
-    const cleanBase = createMockAuction(
-      {
-        title: snapshot.title,
-        startPriceMon: '0.10',
-        minIncrementMon: '0.05',
-        durationSec: 45,
-        antiSnipeWindowSec: 10,
-        allowSyndicate: true,
-      },
-      Math.max(0, snapshot.auctionId - 1),
-    );
-    setSnapshot(cleanBase);
-    setWarStepLabel('Katılımcılar teklif veriyor...');
+    const tick = async () => {
+      if (botInFlightRef.current || busy) return;
+      const snap = snapshotRef.current;
+      if (snap.status !== 'LIVE') return;
 
-    const friendlyLabels = [
-      'Gizli Katılımcı #3B12 teklif verdi: 0.15 MON',
-      'Gizli Katılımcı #7E90 yükseltti: 0.25 MON',
-      'Gizli Katılımcı #5D44 öne geçti: 0.30 MON',
-      'Bir katılımcı ortak arıyor: 0.25 + 0.25 MON',
-      'İki yabancı eşleşti: Ortak Grup #9C21',
-      'Son saniye teklifi: 0.40 MON (+10 sn uzadı)',
-      'Ortak Grup #9C21 önde: 0.45 MON',
-    ];
+      // Ensure 2 isolated bot identities for this auction
+      if (!botSessionsRef.current || botSessionsRef.current.auctionId !== snap.auctionId) {
+        botSessionsRef.current = {
+          auctionId: snap.auctionId,
+          botA: createEphemeralIdentity(snap.auctionId),
+          botB: createEphemeralIdentity(snap.auctionId),
+          lastBotSlot: 1,
+        };
+      }
+      const bots = botSessionsRef.current;
 
-    const steps = buildMockDemoWarSteps(identity);
-    let elapsed = 0;
-    steps.forEach((step, idx) => {
-      elapsed += step.delayMs;
-      const tId = window.setTimeout(() => {
-        setWarStepLabel(friendlyLabels[idx] ?? step.label);
-        setSnapshot((prev) => {
-          try {
-            return step.apply(prev);
-          } catch {
-            return prev;
-          }
-        });
-        if (idx === steps.length - 1) {
-          setWarRunning(false);
-          showToast('success', 'Ortak Grup #9C21 · 0.45 MON ile önde.');
+      // Check if there is an open listing waiting for Bot 2 to join (faster 3s follow-up)
+      const openListing = snap.syndicates.find((s) => s.status === 'OPEN_LISTING');
+      const requiredWaitMs = openListing && snap.allowSyndicate ? 3000 : botIdleSec * 1000;
+      const idleMs = Date.now() - lastActivityMsRef.current;
+
+      if (idleMs < requiredWaitMs) {
+        const rem = Math.max(1, Math.ceil((requiredWaitMs - idleMs) / 1000));
+        setBotStatusText(
+          openListing
+            ? `2. bot ortaklık ilanına katılıyor (${rem} sn)...`
+            : `Teklif bekleniyor (${rem} sn sonra bot devreye girer)...`,
+        );
+        return;
+      }
+
+      const minNext = getMinNextBid(snap);
+      const isLiveMode = liveBackendReady && snap.mode === 'live';
+
+      // Case 1: Solo bid fits within a single bot's 0.50 MON budget cap
+      if (minNext <= MAX_PARTICIPANT_BUDGET_MON + 1e-9) {
+        const nextSlot: 0 | 1 = bots.lastBotSlot === 0 ? 1 : 0;
+        const activeBot = nextSlot === 0 ? bots.botA : bots.botB;
+        const botTag = nextSlot === 0 ? bots.botAOnChainTag : bots.botBOnChainTag;
+
+        // Avoid bidding twice in a row against self if already leading
+        const leaderLower = (snap.highestBidderTag ?? '').toLowerCase();
+        if (
+          leaderLower &&
+          (leaderLower === activeBot.bidderTag.toLowerCase() ||
+            (botTag && leaderLower === botTag.toLowerCase()))
+        ) {
+          lastActivityMsRef.current = Date.now();
+          return;
         }
-      }, elapsed);
-      warTimersRef.current.push(tId);
-    });
-  };
+
+        botInFlightRef.current = true;
+        setBotStatusText(
+          `Bot ${nextSlot + 1} ${formatMon(minNext)} MON anonim teklif veriyor...`,
+        );
+        try {
+          const { signed, nextIdentity } = signEphemeralAction(activeBot, 'PLACE_BID', {
+            auctionId: snap.auctionId,
+            amountMon: formatMon(minNext),
+          });
+          if (nextSlot === 0) bots.botA = nextIdentity;
+          else bots.botB = nextIdentity;
+
+          const res = await placeBidApi(
+            snap.auctionId,
+            formatMon(minNext),
+            signed,
+            isLiveMode,
+            snap,
+          );
+          if (nextSlot === 0) bots.botAOnChainTag = res.bid.bidderTag;
+          else bots.botBOnChainTag = res.bid.bidderTag;
+          bots.lastBotSlot = nextSlot;
+          setSnapshot(res.auction);
+          lastActivityMsRef.current = Date.now();
+          setBotStatusText(`Bot ${nextSlot + 1} teklif verdi: ${res.bid.amountMon} MON`);
+          void handleRefreshBalance();
+        } catch (err) {
+          setBotStatusText(
+            err instanceof Error ? `Bot hatası: ${err.message}` : 'Bot teklif veremedi.',
+          );
+          lastActivityMsRef.current = Date.now();
+        } finally {
+          botInFlightRef.current = false;
+        }
+        return;
+      }
+
+      // Case 2: minNext exceeds 0.50 MON solo cap -> auto-partnership!
+      if (!snap.allowSyndicate) {
+        setBotStatusText('Ortaklık kapalı ve tekil limit (0.50 MON) aşıldı.');
+        return;
+      }
+      if (minNext > MAX_PARTICIPANT_BUDGET_MON * 2 + 1e-9) {
+        setBotStatusText('2 botun toplam bütçesi (1.00 MON) aşıldı.');
+        return;
+      }
+
+      // 2a: Join an existing open listing whose target covers minNext
+      const joinable = snap.syndicates.find(
+        (s) =>
+          s.status === 'OPEN_LISTING' &&
+          parseMon(s.creatorAmountMon) + parseMon(s.neededAmountMon) + 1e-9 >= minNext &&
+          parseMon(s.neededAmountMon) <= MAX_PARTICIPANT_BUDGET_MON + 1e-9,
+      );
+      if (joinable) {
+        botInFlightRef.current = true;
+        setBotStatusText('2. bot ortaklığa katılıyor ve ortak teklif veriyor...');
+        try {
+          const creatorLower = joinable.creatorTag.toLowerCase();
+          const joinerIsB =
+            creatorLower === bots.botA.bidderTag.toLowerCase() ||
+            (bots.botAOnChainTag && creatorLower === bots.botAOnChainTag.toLowerCase());
+          const joiner = joinerIsB ? bots.botB : bots.botA;
+
+          const { signed: joinSigned, nextIdentity: nextJoiner } = signEphemeralAction(
+            joiner,
+            'JOIN_SYNDICATE',
+            { auctionId: snap.auctionId, syndicateId: joinable.syndicateId },
+          );
+          if (joinerIsB) bots.botB = nextJoiner;
+          else bots.botA = nextJoiner;
+
+          const joinRes = await joinSyndicateApi(
+            snap.auctionId,
+            joinable.syndicateId,
+            joinSigned,
+            isLiveMode,
+            snap,
+          );
+          if (joinerIsB) bots.botBOnChainTag = joinRes.syndicate.partnerTag ?? undefined;
+          else bots.botAOnChainTag = joinRes.syndicate.partnerTag ?? undefined;
+
+          setSnapshot(joinRes.auction);
+          showPartnershipPopup(
+            joinRes.syndicate.creatorDisplayTag,
+            joinRes.syndicate.partnerDisplayTag ?? 'Gizli Katılımcı',
+          );
+
+          const bidStr = formatMon(minNext);
+          const { signed: bidSigned, nextIdentity: nextJoiner2 } = signEphemeralAction(
+            joinerIsB ? bots.botB : bots.botA,
+            'PLACE_SYNDICATE_BID',
+            {
+              auctionId: snap.auctionId,
+              syndicateId: joinable.syndicateId,
+              bidAmountMon: bidStr,
+            },
+          );
+          if (joinerIsB) bots.botB = nextJoiner2;
+          else bots.botA = nextJoiner2;
+
+          const bidRes = await placeSyndicateBidApi(
+            snap.auctionId,
+            joinable.syndicateId,
+            bidStr,
+            '0',
+            bidSigned,
+            isLiveMode,
+            joinRes.auction,
+          );
+          setSnapshot(bidRes.auction);
+          lastActivityMsRef.current = Date.now();
+          setBotStatusText(`Botlar ortak teklif verdi: ${bidRes.bid.amountMon} MON`);
+          void handleRefreshBalance();
+        } catch (err) {
+          setBotStatusText(
+            err instanceof Error ? `Ortaklık hatası: ${err.message}` : 'Ortaklık kurulamadı.',
+          );
+          lastActivityMsRef.current = Date.now();
+        } finally {
+          botInFlightRef.current = false;
+        }
+        return;
+      }
+
+      // 2b: Open a fresh syndicate listing between Bot 1 and Bot 2
+      const shareA = Math.min(
+        MAX_PARTICIPANT_BUDGET_MON,
+        Math.ceil((minNext / 2) * 100) / 100,
+      );
+      const shareB = Math.min(
+        MAX_PARTICIPANT_BUDGET_MON,
+        Number(Math.max(0.01, minNext - shareA).toFixed(2)),
+      );
+
+      botInFlightRef.current = true;
+      setBotStatusText(
+        `Tekil bütçe yetmedi (${formatMon(minNext)} MON) — 1. bot ortaklık ilanı açıyor...`,
+      );
+      try {
+        const { signed, nextIdentity } = signEphemeralAction(
+          bots.botA,
+          'CREATE_SYNDICATE_LISTING',
+          {
+            auctionId: snap.auctionId,
+            creatorAmountMon: formatMon(shareA),
+            neededAmountMon: formatMon(shareB),
+          },
+        );
+        bots.botA = nextIdentity;
+        const res = await createSyndicateApi(
+          snap.auctionId,
+          formatMon(shareA),
+          formatMon(shareB),
+          signed,
+          isLiveMode,
+          snap,
+        );
+        bots.botAOnChainTag = res.syndicate.creatorTag;
+        setSnapshot(res.auction);
+        lastActivityMsRef.current = Date.now();
+        setBotStatusText(
+          `İlan açıldı (${formatMon(shareA)} + ${formatMon(shareB)} MON) — 2. bot birazdan katılacak...`,
+        );
+        void handleRefreshBalance();
+      } catch (err) {
+        setBotStatusText(
+          err instanceof Error ? `İlan hatası: ${err.message}` : 'Bot ilan açamadı.',
+        );
+        lastActivityMsRef.current = Date.now();
+      } finally {
+        botInFlightRef.current = false;
+      }
+    };
+
+    const timerId = window.setInterval(() => {
+      void tick();
+    }, 1500);
+    return () => window.clearInterval(timerId);
+  }, [
+    isHostView,
+    hostUnlocked,
+    autoBotsEnabled,
+    botIdleSec,
+    busy,
+    liveBackendReady,
+    snapshot.status,
+    handleRefreshBalance,
+    showPartnershipPopup,
+  ]);
 
   // Keep session's on-chain tags aligned with the active auction
   useEffect(() => {
@@ -602,6 +838,10 @@ export default function App() {
       );
       setMyOnChainTags(addMyTagForAuction(res.auction.auctionId, res.syndicate.partnerTag));
       setSnapshot(res.auction);
+      showPartnershipPopup(
+        res.syndicate.creatorDisplayTag,
+        res.syndicate.partnerDisplayTag ?? 'Gizli Katılımcı',
+      );
       showToast('success', 'Ortaklık kuruldu.');
     } catch (err) {
       showToast('error', err instanceof Error ? err.message : 'Ortaklık kurulamadı.');
@@ -789,6 +1029,11 @@ export default function App() {
         refreshing={refreshing}
       />
 
+      <PartnershipPopup
+        message={partnershipNotice}
+        onClose={() => setPartnershipNotice(null)}
+      />
+
       {/* Clean Toast */}
       {toast && (
         <div
@@ -834,9 +1079,11 @@ export default function App() {
             onLock={handleLockHost}
             onCreateAuction={handleCreateNewAuction}
             onToggleAllowSyndicate={handleToggleAllowSyndicate}
-            onStartDemoWar={handleStartDemoWar}
-            warRunning={warRunning}
-            warStepLabel={warStepLabel}
+            autoBotsEnabled={autoBotsEnabled}
+            onToggleAutoBots={setAutoBotsEnabled}
+            botIdleSec={botIdleSec}
+            onChangeBotIdleSec={setBotIdleSec}
+            botStatusText={botStatusText}
             onEndAuctionNow={handleEndAuctionNow}
             onResetDemo={handleResetDemo}
             onOpenBidderView={() => navigate('/')}
