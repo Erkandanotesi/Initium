@@ -1,7 +1,10 @@
 # Initium — Fiyatı Şeffaf, Teklifçisi Anonim & Ortak Teklifli Canlı Açık Artırma
 
+> On-chain açık artırma savaş alanı gibidir... ama cüzdanın açıksa balinalar seni hemen avlar. Tek başına cephanen yetmezse de elenirsin.
+>
+> **0** açıkta cüzdan adresi, **0** kaybeden ifşası, **0** sahte teklif, **0** kilitli kalan iade — **Monad Testnet (`10143`)** üzerinde anonim ortaklık havuzuyla güç birleştir, `~303 ms` ortalama onayla yarış.
+>
 > **Monad Blitz Kayseri v2 · 19 Aralık 2026**
-> Fiyatın **Monad Testnet (`10143`)** üzerinde canlı şeffaf aktığı, teklifçilerin kimliğinin blok gezgininde bile gizli kaldığı ve birbirini tanımayan kişilerin **anonim ortaklık panosunda** para birleştirip ortak teklif verebildiği canlı açık artırma protokolü.
 
 ---
 
