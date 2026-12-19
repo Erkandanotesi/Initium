@@ -1,15 +1,17 @@
-# Monad Blitz Kayseri v2 (19 Aralık 2026) — **Mizan**
+# Initium — Fiyatı Şeffaf, Teklifçisi Anonim Canlı Açık Artırma (Monad Blitz Kayseri v2)
 
-> **Durum (`built_at_event` şeffaflığı):** Bu depo şu an **etkinlik öncesi araştırma arşivi, mimari planlama, sözleşme şemaları ve iki geliştirici için AI ajan başlatıcılarını** içerir (`pre-event` git etiketi `7ca03a1` korunmuştur). Tüm akıllı kontrat, backend ve arayüz kodları etkinlik saatinde kendi branch'lerinde (`feat/mizan-chain` ve `feat/mizan-ui`) eklenecektir.
+> **Durum (`built_at_event` şeffaflığı):** Bu `main` branch'i **19 Aralık 2026 Monad Blitz Kayseri v2** için proje şartnamesini, ortak API/deploy sözleşmelerini ve iki geliştiriciye özel AI ajan başlatıcılarını içerir. Uygulama kodları `13:30` itibarıyla kendi branch'lerinde (`feat/initium-chain` ve `feat/initium-ui`) geliştirilecektir. *(Önceki Mizan deneme branch'leri `feat/mizan-chain` ve `feat/mizan-ui` tarihçe bütünlüğü için silinmeden korunmuştur.)*
 
 ---
 
-## Aktif Proje: **Mizan** — 6 Saniyelik Schelling Noktası Mikro-Hakem Protokolü (Oyun Teorisi + `x402`)
+## Nedir?
 
-**Mizan**, herhangi bir dApp veya AI ajanının `$0,01` (`x402`) ödeyerek bir anlaşmazlık açtığı; hakemlerin **6 saniyede** (`~20 Monad bloğu`) mühürlü oy verdiği, çoğunlukla (Schelling noktasıyla) aynı kararı verenlerin kazandığı ve yalan söyleyenlerin teminatının **anında zincir üstünde kesilip doğrulara dağıtıldığı** trustless mikro-hakem protokolüdür.
+**Initium**, herkesin **güncel en yüksek fiyatı Monad Testnet üzerinde 0.6 saniyede canlı görebildiği**, ancak **en yüksek teklifi verenin kimliğinin blok gezgininde bile görünmediği** kriptografik canlı açık artırma protokolüdür.
 
-* **Rubrik Özeti (`Monad Blitz Kayseri.pdf` · Slayt 14):** 3 Kapı + `%80` Jüri + `%20` Topluluk · **90 sn kayıtlı video** · Hard Freeze **`16:30`** *(`Submission order = demo order`)*
-* **Detaylı Hazırlık Paketi:** [mizan-hazirlik/README.md](./mizan-hazirlik/README.md)
+* **Problem:** Açık artırmalarda fiyatın görünmesi şarttır; fakat teklifçinin kimliği açığa çıkınca ünlü alıcılar/rakipler hedeflenir, fiyat yapay şişer ve kaybedenlerin bütçeleri sonsuza dek zincirde kalır.
+* **Çözüm (Dürüst v1):** Tarayıcıda üretilen tek kullanımlık **ephemeral keypair** (`bidderTag = keccak256(auctionId, ephemeralAddr)`) + sabit dilimli anonim bakiye havuzu + **Relayer** ile imzalı teklif (`tx.from` = Relayer, on-chain en yüksek teklifçi = `bytes32 bidderTag`). Kazanan ödülü istediği temiz adrese çeker; kaybedenlerin kimliği ömür boyu açığa çıkmaz.
+* **Özgünlük Doğrulaması:** `https://blitz.devnads.com/api/showcase` üzerinden taranan **1.942 Blitz projesi** arasında *"canlı şeffaf fiyat + anonim teklifçi"* kombinasyonu daha önce yapılmamıştır *(canlı açık artırmalar kimliği açık bırakır, kapalı zarflar ise fiyatı da gizler)*.
+* **Detaylı Hazırlık Paketi:** [initium-hazirlik/01-vizyon-ve-mimari.md](./initium-hazirlik/01-vizyon-ve-mimari.md) · [Kontrat & API](./initium-hazirlik/02-kontrat-ve-api-sozlesmesi.md) · [3 Saatlik Plan & Video](./initium-hazirlik/03-uc-saatlik-plan-ve-video.md)
 
 ---
 
@@ -19,42 +21,46 @@ Depoyu klonladıktan sonra her geliştirici **kendi branch'ine geçip** ilgili b
 
 | Geliştirici | Branch | Yazabileceği Klasörler | AI Ajan Başlatıcı Dosyası |
 | :--- | :--- | :--- | :--- |
-| **Kişi A** *(Zincir, Botlar & `x402`)* | `feat/mizan-chain` | `contracts/`, `backend/`, `shared/` | [AGENT_KISI_A_INITIATOR.md](./AGENT_KISI_A_INITIATOR.md) |
-| **Kişi B** *(Arayüz, Kanıt Paneli & 90 sn Video)* | `feat/mizan-ui` | `web/`, `docs/`, `README.md` | [AGENT_KISI_B_INITIATOR.md](./AGENT_KISI_B_INITIATOR.md) |
+| **Kişi A** *(Kontrat, Relayer & Botlar)* | `feat/initium-chain` | `contracts/`, `backend/`, `shared/` | [AGENT_KISI_A_INITIATOR.md](./AGENT_KISI_A_INITIATOR.md) |
+| **Kişi B** *(Arayüz, Explorer Kanıtı & 90 sn Video)* | `feat/initium-ui` | `web/`, `docs/`, `README.md` | [AGENT_KISI_B_INITIATOR.md](./AGENT_KISI_B_INITIATOR.md) |
 
 ```bash
-git clone https://github.com/Erkandanotesi/monad-hackathon-2026.git
-cd monad-hackathon-2026
+git clone https://github.com/Erkandanotesi/Initium.git
+cd Initium
 
 # Kişi A:
-git checkout feat/mizan-chain
+git checkout feat/initium-chain
 
 # Kişi B:
-git checkout feat/mizan-ui
+git checkout feat/initium-ui
 ```
 
-> **Altın Kural:** `.env` ve private key'ler **asla Git'e eklenmez**; yalnızca [.env.example](./.env.example) şablonu repoda tutulur. Kişi B, saat `13:35`'e kadar [shared/mock-round.json](./shared/mock-round.json) ile Kişi A'yı beklemeden çalışır.
+> **Altın Kural:** `.env` ve private key'ler **asla Git'e eklenmez**; yalnızca [.env.example](./.env.example) şablonu repoda tutulur. Kişi B, saat `15:10`'a kadar [shared/mock-auction.json](./shared/mock-auction.json) ile Kişi A'yı beklemeden çalışır.
 
 ---
 
 ## Monorepo Klasör Yapısı
 
 ```text
-monad-hackathon-2026/
-├── README.md                    ← Bu sayfa (15:50 sonrası ürün Above-the-Fold README'sine güncellenir)
+Initium/
+├── README.md                    ← Bu sayfa (16:05 sonrası final Above-the-Fold README'ye güncellenir)
 ├── .env.example                 ← Ortak çevre değişkeni şablonu (gerçek key'ler hariç)
-├── .gitignore                   ← .env, private key, Foundry & Node koruması
-├── AGENT_KISI_A_INITIATOR.md    ← Kişi A'nın AI ajanı için başlatıcı talimat
-├── AGENT_KISI_B_INITIATOR.md    ← Kişi B'nin AI ajanı için başlatıcı talimat
-├── contracts/                   ← SADECE Kişi A (MizanOracle.sol + Foundry testleri)
-├── backend/                     ← SADECE Kişi A (10 bot orkestratörü + x402 API + dual RPC)
+├── AGENT_KISI_A_INITIATOR.md    ← Kişi A AI ajanı başlatıcısı (feat/initium-chain)
+├── AGENT_KISI_B_INITIATOR.md    ← Kişi B AI ajanı başlatıcısı (feat/initium-ui)
+├── initium-hazirlik/            ← Initium vizyon, ShadowAuction şartnamesi, 3 saatlik plan & video
+├── contracts/                   ← SADECE Kişi A (ShadowAuction.sol + 8 Foundry testi)
+├── backend/                     ← SADECE Kişi A (Relayer + 4 anonim bot + dual RPC + sync tx)
 ├── shared/                      ← TEK ORTAK KLASÖR (Kişi A yazar, Kişi B okur)
-│   ├── deployments.json         ← Deploy edilen Verified kontrat adresleri
-│   └── mock-round.json          ← API veri sözleşmesi & ?mock=1 replay verisi
-├── web/                         ← SADECE Kişi B (Split-screen UI + x402 konsol + ?mock=1)
-├── docs/                        ← SADECE Kişi B (90 sn video varlıkları, GIF, ekran görüntüleri)
-├── mizan-hazirlik/              ← Aktif Mizan planlama, şartname, iş bölümü & video rehberi
-├── fayhatti-hazirlik/           ← Önceki aday proje (FayHattı) referans dokümanları
-├── arsiv/                       ← 333 projelik Türkiye Monad Blitz araştırma arşivi
-└── Monad Blitz Kayseri.pdf      ← Resmi etkinlik & puanlama sunumu
+│   ├── deployments.json         ← Verified kontrat ve Relayer adresleri
+│   └── mock-auction.json        ← API JSON sözleşmesi & ?mock=1 replay verisi
+├── web/                         ← SADECE Kişi B (Split-screen UI + Explorer gizlilik kanıtı + ?mock=1)
+└── docs/                        ← SADECE Kişi B (90 sn video varlıkları, ekran görüntüleri)
 ```
+
+---
+
+## Takvim & Teslim Kuralları (`Monad Blitz Kayseri.pdf`)
+
+* **3 Zorunlu Kapı:** Etkinlikte yazılmış repo geçmişi · Monad Testnet (`10143`) canlı kontrat · Dürüst çalışan iddia
+* **Puanlama:** `%80` Jüri (*Execution `%24` · On-chain Fit `%20` · Problem `%16` · Originality `%12` · Presentation `%8`*) + `%20` Topluluk Oyu
+* **Teslim:** `blitz.devnads.com` · **≤ 90 sn kayıtlı ekran videosu** · **Hard Freeze `16:30`** *(`Submission order = demo order`)*

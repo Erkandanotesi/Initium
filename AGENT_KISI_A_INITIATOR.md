@@ -1,10 +1,10 @@
-# AGENT INITIATOR — Kişi A (Zincir, Botlar & `x402`)
+# AGENT INITIATOR — Kişi A (Kontrat, Relayer & Anonim Botlar)
 
 ## Hızlı Kopyala-Yapıştır Başlangıç Komutu (Ajanına Bunu Ver)
 
 ```text
 AGENT_KISI_A_INITIATOR.md dosyasını baştan sona oku ve kurallarına kesinlikle uy.
-`git checkout feat/mizan-chain` ile kendi branch'ine geç, zorunlu bağlam dosyalarını oku ve Adım 1'den (`contracts/src/MizanOracle.sol`) itibaren inşa etmeye başla.
+`git checkout feat/initium-chain` ile kendi branch'ine geç, zorunlu bağlam dosyalarını oku ve Adım 1'den (`contracts/src/ShadowAuction.sol`) itibaren inşa etmeye başla.
 Sadece `contracts/`, `backend/` ve `shared/` klasörlerine yaz; `.env` veya private key'leri asla Git'e ekleme.
 Her bekleme noktasında (🛑 DUR VE BEKLE) dur, Kişi B'den ne beklediğini açıkça yaz ve benim onayımı bekle.
 ```
@@ -13,106 +13,99 @@ Her bekleme noktasında (🛑 DUR VE BEKLE) dur, Kişi B'den ne beklediğini aç
 
 ## 1. Rol ve Kesin Klasör Sahipliği (Sıfır Merge Conflict)
 
-* **Rolün:** **Kişi A — Akıllı Kontrat, Paralel Bot Orkestratörü & Resmi `x402` Backend**
-* **Branch'in:** `feat/mizan-chain`
+* **Rolün:** **Kişi A — `ShadowAuction.sol`, Ephemeral İmza Relayer'ı & 4 Anonim Teklifçi Bot**
+* **Branch'in:** `feat/initium-chain`
 * **YAZABİLECEĞİN klasörler:** `contracts/`, `backend/`, `shared/`
-* **KESİNLİKLE DOKUNMA:** `web/`, `docs/`, `README.md`, `fayhatti-hazirlik/`, `arsiv/`, `pre-event` git etiketi
+* **KESİNLİKLE DOKUNMA:** `web/`, `docs/`, `README.md`, `mizan-hazirlik/`, `initium-hazirlik/`
 * **Güvenlik:** Gerçek `.env` veya private key dosyalarını **asla** commit etme; yalnızca `.env.example` güncelle.
+* **Referans Notu:** Gerekirse eski `origin/feat/mizan-chain` branch'indeki `foundry.toml` veya dual-RPC `viem` yardımcı yapısını araç/şablon olarak inceleyebilirsin; ancak **`ShadowAuction.sol` ve yeni backend API uçları sıfırdan temiz yazılır**.
 
 ---
 
 ## 2. Başlamadan Önce Oku (Zorunlu Bağlam)
 
-1. `mizan-hazirlik/01-proje-vizyonu-ve-mimari.md` — Vizyon, 3 Kapı, resmi rubrik (`Monad Blitz Kayseri.pdf`), doğru Monad primitifleri.
-2. `mizan-hazirlik/02-kontrat-ve-api-sozlesmesi.md` — `MizanOracle.sol` tam şartnamesi, Schelling matematiği, 8 Foundry testi ve 5 API ucu.
-3. `mizan-hazirlik/03-dort-saatlik-plan-ve-is-bolumu.md` — Saat saat plan ve 4 senkronizasyon kapısı.
+1. `initium-hazirlik/01-vizyon-ve-mimari.md` — Vizyon, dürüst v1 anonimlik mimarisi, Monad Fit ve `Gate 3` sınırları.
+2. `initium-hazirlik/02-kontrat-ve-api-sozlesmesi.md` — `ShadowAuction.sol` şartnamesi, 8 Foundry testi ve 6 HTTP API ucu.
+3. `initium-hazirlik/03-uc-saatlik-plan-ve-video.md` — `13:30 → 16:30` takvimi ve 90 sn video senaryosu.
 4. `shared/deployments.json` — Deploy sonrası tek gerçek kaynak (`single source of truth`).
-5. `shared/mock-round.json` — Kişi B'nin beklediği kesin API JSON şeması *(şemayı Kişi B'ye haber vermeden değiştirme)*.
-6. `.env.example` — Çevre değişkeni adları.
+5. `shared/mock-auction.json` — Kişi B'nin beklediği kesin API JSON şeması *(Kişi B'ye haber vermeden alan adlarını değiştirme)*.
+6. `.env.example` — Çevre değişkeni adları (`RELAYER_PRIVATE_KEY`, `SHADOW_AUCTION_ADDRESS` vb.).
 
 ---
 
 ## 3. Teknik Şartname & Adım Adım Yapılacaklar
 
-### Adım 0 · Araç & Cüzdan Hazırlığı (`11:35 – 11:45`)
-1. `git checkout feat/mizan-chain` çalıştır; `pre-event` etiketinin korunduğunu doğrula.
-2. Ortam kontrolü: `node -v` (`v24+`), `forge --version` (`~/.foundry/bin` PATH kontrolü; yoksa **Monad Foundry**: `curl -L https://foundry.category.xyz | bash` — Slayt 44 — veya vakit kaybetmemek için **Hardhat** B planı).
-3. `.env.example`'dan lokal `.env` oluştur; musluktan (`blitz.devnads.com`) test MON çekip **1 deployer + 10 bot burner cüzdanı** (`7 dürüst + 3 yalancı trol`) hazırla.
+### Adım 0 · Araç & Cüzdan Hazırlığı (`13:30 – 13:45`)
+1. `git checkout feat/initium-chain` çalıştır.
+2. Ortam kontrolü: `node -v` (`v20+/v24+`), `forge --version` (yoksa **Monad Foundry**: `curl -L https://foundry.category.xyz | bash` veya hızlı B planı Hardhat).
+3. `.env.example`'dan lokal `.env` oluştur; musluktan (`blitz.devnads.com`) test MON çekip **1 deployer + 1 relayer + 4 demo teklifçi burner cüzdanı** hazırla.
 
-### Adım 1 · `MizanOracle.sol` + Testler + Testnet Deploy (`11:45 – 12:35` · **Kapı 1**)
-1. `contracts/src/MizanOracle.sol` (~200–220 satır) yaz:
-   * **MIP-8 uyumlu paketli `Round` struct:** `requester`, `commitEndBlock`, `revealEndBlock`, `stakeAmount`, `votesA`, `votesB`, `winningChoice`, `settled`, `totalStaked`, `questionHash` alanlarını bitişik slotlara paketle.
-   * **OCC izole `commits` mapping:** `mapping(uint256 => mapping(address => CommitInfo)) public commits;`. **`commit()` içinde ortak hiçbir sayaç (`commitCount++`, `totalStaked +=`) veya ortak array `push` YAPMA.**
-   * **Binary karar:** `choice ∈ {0, 1}`; mühür formülü `keccak256(abi.encodePacked(roundId, msg.sender, choice, salt))`.
-   * **Fonksiyonlar:** `openRound(questionHash, commitBlocks, revealBlocks, stakeAmount)`, `commit(roundId, commitment)` *(payable)*, `reveal(roundId, choice, salt)`, `settle(roundId, jurors)` *(DoS-free bounded push + `claim(roundId)` pull fallback)*, `TIE` iadesi ve `NO_REVEAL` `%100` slash.
-   * **6 Zorunlu Event:** `RoundOpened`, `VoteCommitted`, `VoteRevealed`, `RoundSettled`, `JurorSlashed`, `RewardPaid`.
-2. **8 Zorunlu Foundry Unit + Fuzz/Invariant Testini** yaz ve geçir:
-   1. Değer korunumu invariant'ı (fuzz): `totalPayouts + dust == totalCommittedStake`
-   2. Çift commit reddi
-   3. Geç commit reddi (`block.number > commitEndBlock`)
-   4. Yanlış salt / yanlış seçim reddi
-   5. Non-revealer `%100` slashing
-   6. Eşitlik (`TIE`) durumunda reveal edenlere tam iade
-   7. Kötü niyetli `receive()` revert eden alıcı kontrata karşı DoS bağışıklığı (`claim()` pull fallback)
-   8. Deterministik EIP-712 salt tutarlılığı
+### Adım 1 · `ShadowAuction.sol` + 8 Test + Testnet Deploy (`13:45 – 14:25` · **Kapı 1**)
+1. `contracts/src/ShadowAuction.sol` (~200–240 satır) yaz:
+   * **MIP-8 uyumlu paketli `Auction` struct:** `seller`, `startTime`, `antiSnipeWindow`, `endTime`, `claimed`, `startPrice`, `minIncrement`, `highestBid`, `highestBidderTag`, `itemHash` alanlarını bitişik slotlara paketle.
+   * **OCC izole mapping'ler:** `auctions`, `anonymousBalances[bidderTag]`, `tagNonces[bidderTag]`.
+   * **Anonim kimlik kuralı:** `bidderTag = keccak256(abi.encodePacked(auctionId, ephemeralAddr))`.
+   * **İzole imza helper'ı:** `_verifyAuth(digest, expectedSigner, sig)` *(Slayt 34 PQ hazırlık notu: her fonksiyona doğrudan `ecrecover` gömme)*.
+   * **Fonksiyonlar:** `createAuction`, `depositForTag`, `placeBid` *(atomik outbid iadesi + anti-sniping süre uzatma)*, `claimWin` *(satıcı ödemesi + temiz `recipient`)*, `withdrawAnonymous`.
+   * **5 Zorunlu Event:** `AuctionCreated`, `PoolDeposited` *(gönderen adresi event'te OLMASIN)*, `BidPlaced`, `AuctionClaimed`, `AnonymousWithdrawn`.
+2. **8 Zorunlu Foundry Testini** yaz ve geçir:
+   1. Değer korunumu invariant/fuzz (`sum(balances) + sum(unclaimedHighestBids) == balance`)
+   2. Sahte/geçersiz ephemeral imza reddi (Relayer sahtecilik koruması)
+   3. Replay / eski nonce reddi
+   4. `highestBid + minIncrement` altı teklif reddi
+   5. Atomik outbid iadesi (önceki mührün bakiyesi eksiksiz serbest kalır)
+   6. Anti-sniping süre uzatma
+   7. Kazanan `claimWin` (erken çağrı ve kazanan olmayan reddi + satıcı ödemesi)
+   8. Kaybeden `withdrawAnonymous` (temiz adrese çekim; aktif kilitli tutar çekilemez)
 3. **Monad Testnet (`chainId: 10143`)'e deploy & Sourcify/Explorer doğrulaması yap.**
-4. `shared/deployments.json` dosyasını gerçek adres, `deployer`, `deployTxHash`, `verified: true` ve `updatedAt` ile güncelle; commit + push et ve Kişi B'ye *"Deployments `main`'de, çekebilirsin"* de.
+4. `shared/deployments.json` dosyasını gerçek `shadowAuction`, `deployer`, `relayer`, `deployTxHash`, `verified: true`, `updatedAt` ile güncelle; commit + push et.
 
-### Adım 2 · Backend, 10 Bot Orkestratörü & Resmi `x402` (`12:35 – 13:35` · **Kapı 2**)
+### Adım 2 · Backend Relayer, 4 Anonim Bot & API (`14:25 – 15:10` · **Kapı 2**)
 1. `backend/` altında Node/TS + `viem` (`2.40+`) servisi kur:
    * **Çift RPC Failover:** `testnet-rpc.monad.xyz` + yedek `rpc-testnet.monadinfra.com`.
-   * **`cacheTime: 0`** *(varsayılan 4 sn önbellek = ~13 blok gecikme tuzağını kapat)*.
-   * **`eth_sendRawTransactionSync`** *(Slayt 38)*; public RPC `503`/`429` verirse otomatik `eth_sendRawTransaction` + hızlı makbuz polling'ine düş.
+   * **`cacheTime: 0`** *(4 sn cache = ~13 blok gecikme tuzağını kapat)*.
+   * **`eth_sendRawTransactionSync`** *(503/429 verirse otomatik `sendRawTransaction` + hızlı makbuz polling fallback)*.
    * CORS açık (`CORS_ORIGIN`).
-2. `shared/mock-round.json` şemasıyla **birebir aynı 5 HTTP ucunu** implemente et:
+2. `shared/mock-auction.json` şemasıyla **birebir aynı HTTP uçlarını** implemente et:
    * `GET /api/health`
-   * `POST /api/demo/start` — `8 commit + 8 reveal + 1 settle ≈ 6 sn` bot turu (`7 dürüst + 3 yalancı trol`). Her hakemin `commitTx`, `revealTx`, `slashedMon`, `payoutMon`, `status` alanı + gerçek `elapsedMs`, `totalGasUsed`, `estimatedCostUsd` dönsün.
-   * `GET /api/rounds/:roundId` — UI polling ucu (`~500 ms`).
-   * `POST /api/x402/dispute` — **Resmi `https://x402-facilitator.molandak.org`** (`$0,01`, `HTTP 402 Payment Required` — Slayt 45). Ödemesiz çağrıda `402` challenge döner; geçerli ödeme imzasıyla tura bağlanıp `verdict` + `paymentTxHash` + `settleTxHash` döner. *(Facilitator hata/rate-limit verirse 15 dk içinde native Testnet MON fallback'e düş ve `paymentMode: "native-fallback"` olarak dürüstçe etiketle.)*
-   * `POST /api/admin-oracle/tamper` — Sol panel karşılaştırması için tek imzalı manipülasyon yanıtı.
-3. Terminalden **1 gerçek 6 sn bot turu + 1 gerçek `x402` çağrısı** geçir ve backend URL'ini Kişi B'ye ver.
+   * `POST /api/auctions`
+   * `GET /api/auctions/:auctionId`
+   * `POST /api/auctions/:auctionId/bid` *(kullanıcının ephemeral imzalı teklifini Relayer olarak zincire basar — `tx.from` = Relayer!)*
+   * `POST /api/auctions/:auctionId/demo-war` *(4 anonim bot arasında gerçek Monad Testnet'te 6–8 sn süren teklif savaşı + anti-sniping)*
+   * `POST /api/auctions/:auctionId/claim` *(kazananın ephemeral imzasıyla ödülü temiz adrese çekmesi)*
+   * *(Opsiyonel)* `POST /api/x402/anon-pass` (`https://x402-facilitator.molandak.org`, `$0.01`).
+3. Terminalden **1 gerçek canlı teklif savaşı (`demo-war`) + 1 kullanıcı imzalı teklif + 1 `claimWin`** geçir; Monad Explorer'da `tx.from == relayerAddress` olduğunu doğrula.
 
-### Adım 3 · EIP-712 Salt & Gerçek Testnet Ölçümleri (`13:35 – 14:35` · **Kapı 3**)
-1. **Obscura Post-Mortem Koruması:** Deterministik EIP-712 salt türetim yardımcısını (`Domain: "MizanOracle", version: "1", chainId: 10143`, `RevealSalt(uint256 roundId,address juror)`, `salt = keccak256(sig)`) ekle ve yenileme dayanıklılığını doğrula.
-2. Kişi B'nin canlı UI bağlantısıyla uçtan uca test et; gerçek ölçülen `elapsedMs`, `totalGasUsed` ve Explorer linklerini doğrula.
+### Adım 3 · 3 Canlı Tur & Gerçek Hash'li `?mock=1` Kaydı (`15:10 – 15:45` · **Kapı 3**)
+1. Kişi B'nin canlı UI bağlantısıyla uçtan uca test et; gerçek ölçülen `avgConfirmMs`, `totalGasUsed`, `estimatedCostUsd` ve Explorer linklerini doğrula.
+2. En temiz gerçek Monad Testnet açık artırma sonucunu **gerçek tx hash'leriyle** `shared/mock-auction.json` (`mode: "recorded-live"`) dosyasına kaydet ve push et.
+3. Backend'i public URL'e al (Railway/Render/Cloudflare Tunnel) ve `CORS_ORIGIN` değerini Kişi B'nin Vercel URL'sine aç.
 
-### Adım 4 · 3 Canlı Tur, `?mock=1` Kaydı & Yayın (`14:35 – 15:25` · **Feature Freeze**)
-1. Arka arkaya **3 temiz canlı Monad Testnet turu** koş.
-2. En temiz **gerçek testnet turunun** tüm tx hash'lerini içeren JSON çıktısını `shared/mock-round.json` dosyasına yaz (`mode: "recorded-live"` veya şemayla uyumlu gerçek hash'ler) ve push et — Kişi B'nin `?mock=1` replay modu gerçek hash'lerle çalışsın.
-3. Backend'i public URL'e al (Railway/Render/Cloudflare Tunnel) ve rate-limit / CORS ayarlarını kontrol et.
-4. `15:25` sonrası yeni özellik ekleme; Kişi B'ye README ve 90 sn video için verified kontrat adresi, Foundry test özeti ve en iyi 3 Explorer tx linkini teslim et.
+### Adım 4 · Feature Freeze (`15:45 – 16:30`)
+* Yeni özellik ekleme! Kişi B'ye final `README.md` ve 90 sn video için verified kontrat adresi, Foundry test özeti, Relayer adresi ve en iyi 3 Explorer tx linkini teslim et.
 
 ---
 
 ## 4. Kesin Yasaklar & `Gate 3` Dürüstlük Kuralları
 
-* ❌ *"MIP-8 çakışmasını mapping sharding ile engelliyoruz"* deme/yazma *(MIP-8 disk sayfa gas fiyatlamasıdır; OCC çakışması izole slotlarla çözülür)*.
-* ❌ VRF komite seçimi yazmadıysan *"rastgele seçilen hakemler"* iddiası kurma; v1 açık havuz + mikro-tutar sınırıdır.
+* ❌ *"Tam ZK / izlenemez kriptografik gizlilik"* iddiası kurma — v1 *ephemeral key + sabit dilimli havuz + relayer* kullanır; relayer'ın ağ metadatası görebileceğini ama fon çalamayacağını açıkça belirt.
+* ❌ `PoolDeposited` event'ine gönderen ana adresi (`msg.sender`) yazma.
 * ❌ `.env`, private key veya `broadcast/` dosyalarını asla Git'e ekleme.
-* ❌ Kişi B'ye söylemeden `shared/mock-round.json` alan adlarını değiştirme.
+* ❌ Kişi B'ye söylemeden `shared/mock-auction.json` alan adlarını değiştirme.
 
 ---
 
 ## 5. Durma, Bekleme ve Devir Protokolü (🛑 DUR VE BEKLE Kuralları)
 
-> **Genel Kural:** Kendi fazın bitince **asla** `web/`, `docs/`, `README.md` içine girme ve varsayım yapıp ilerleme. Yaptıklarını commit + push et, aşağıdaki şablon bekleme mesajını kullanıcıya yaz ve **DUR** (bir sonraki adıma ancak kullanıcı onay verince geç).
+### Teslim Noktası #1 (`14:25` — Bildir & Adım 2'ye Devam Et)
+> *"Adım 1 bitti: `ShadowAuction.sol` Monad Testnet (10143)'e deploy & verify edildi ve `shared/deployments.json` push edildi. Kişi B çekebilir (`git fetch origin`). Ben Adım 2'ye (`backend/` Relayer + anonim botlar) devam ediyorum."*
 
-### Teslim Noktası #1 (`12:35` — Bildir & Adım 2'ye Devam Et)
-* `MizanOracle.sol` Monad Testnet (`10143`)'e deploy & verify edilip `shared/deployments.json` (`mizanOracle`, `deployTxHash`, `verified: true`, `updatedAt`) commit + push edildiğinde kullanıcıya şunu yazıp Adım 2'ye geç:
-  > *"Adım 1 bitti: `MizanOracle.sol` deploy edildi ve `shared/deployments.json` push edildi. Kişi B çekebilir (`git fetch origin`). Ben Adım 2'ye (`backend/` + `x402`) devam ediyorum."*
-
-### 🛑 Bekleme Noktası #1 (`13:35` — Adım 2 Sonrası DUR VE KİŞİ B'Yİ BEKLE)
-* **Ne bekliyorsun?**
-  1. Kişi B'nin frontend URL'si (**`CORS_ORIGIN`** ayarı için; örn. `http://localhost:5173` veya Vercel preview URL'si).
-  2. Kişi B'nin canlı backend API URL'sini (`VITE_API_BASE_URL`) bağlayıp uçtan uca teste hazır olduğu onayı (ve varsa alan adı / CORS hata bildirimi).
-* **Hazır olduğunu nasıl doğrularsın?** Kullanıcıdan `CORS_ORIGIN` değerini ve *"Kişi B canlı API'ye geçti"* onayını aldıktan sonra `CORS_ORIGIN`'i güncelleyip Adım 3'e geç.
+### 🛑 Bekleme Noktası #1 (`15:10` — Adım 2 Sonrası DUR VE KİŞİ B'Yİ BEKLE)
+* **Ne bekliyorsun?** (1) Kişi B'nin frontend URL'si (`CORS_ORIGIN` için), (2) Kişi B'nin canlı backend URL'sini (`VITE_API_BASE_URL`) bağlayıp uçtan uca teste hazır olduğu onayı.
 * **Durduğunda kullanıcıya yazacağın mesaj:**
-  > *"🛑 **DURDUM — Kişi B bekleniyor (Bekleme Noktası #1 · Kapı 2).** Canlı 6 sn bot turu ve `x402` endpoint'i hazır (`GET <BACKEND_URL>/api/health` → `200 OK`). Devam etmek için Kişi B'den şunları bekliyorum: (1) frontend URL'si (`CORS_ORIGIN` için), (2) canlı API'yi bağlayıp uçtan uca teste hazır olduğu onayı / varsa hata bildirimi. Bunları paylaştığında Adım 3'e geçeceğim."*
+  > *"🛑 **DURDUM — Kişi B bekleniyor (Bekleme Noktası #1 · Kapı 2).** Canlı Relayer, anonim bot savaşı (`demo-war`) ve `claim` uçları hazır (`GET <BACKEND_URL>/api/health` → `200 OK`). Devam etmek için Kişi B'den şunları bekliyorum: (1) frontend URL'si (`CORS_ORIGIN` için), (2) canlı API'yi bağlayıp uçtan uca teste hazır olduğu onayı / varsa hata bildirimi."*
 
-### 🛑 Bekleme Noktası #2 (`15:25` — Adım 4 / Feature Freeze Sonrası DUR VE KİŞİ B'Yİ BEKLE)
-* **Ne bekliyorsun?**
-  1. Kişi B'nin **90 sn video kaydı** sırasında canlı tur tetikleme veya teknik destek onayı.
-  2. Kişi B'nin final `README.md` ve `blitz.devnads.com` formuna koyduğu verified kontrat adresi, tx hash'ler ve gerçek ölçümler için son kontrol isteği.
-* **Kural:** Feature Freeze sonrası **yeni kod veya özellik ekleme** — yalnızca kritik bug düzeltmesi ve doğrulama yap.
+### 🛑 Bekleme Noktası #2 (`15:45` — Feature Freeze Sonrası DUR VE KİŞİ B'Yİ BEKLE)
+* **Ne bekliyorsun?** 90 sn video kaydı desteği ve `blitz.devnads.com` teslimi öncesi final `README.md` / link / ölçüm son kontrol isteği.
 * **Durduğunda kullanıcıya yazacağın mesaj:**
-  > *"🛑 **DURDUM — Feature Freeze & Kişi B bekleniyor (Bekleme Noktası #2 · 15:25).** 3 canlı testnet turu tamamlandı, gerçek tx hash'li `shared/mock-round.json` push edildi ve public backend çalışıyor. Devam etmek için Kişi B'den şunları bekliyorum: (1) 90 sn video kaydı sırasında canlı destek / onay, (2) final `README.md` ve `blitz.devnads.com` link/ölçüm son kontrol isteği. Yeni özellik eklemeden bekliyorum."*
+  > *"🛑 **DURDUM — Feature Freeze & Kişi B bekleniyor (Bekleme Noktası #2 · 15:45).** Gerçek tx hash'li `shared/mock-auction.json` push edildi ve public backend çalışıyor. Devam etmek için Kişi B'den 90 sn video desteği ve final README/link kontrol isteğini bekliyorum. Yeni özellik eklemeden bekliyorum."*

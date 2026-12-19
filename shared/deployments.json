@@ -1,8 +1,9 @@
 {
   "chainId": 10143,
   "network": "Monad Testnet",
-  "mizanOracle": null,
+  "shadowAuction": null,
   "deployer": null,
+  "relayer": null,
   "deployTxHash": null,
   "verified": false,
   "rpcPrimary": "https://testnet-rpc.monad.xyz",

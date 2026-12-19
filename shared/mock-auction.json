@@ -1,0 +1,123 @@
+{
+  "mode": "mock",
+  "chainId": 10143,
+  "auctionId": 1,
+  "title": "Nadir Genesis Sanat Eseri #01",
+  "itemDescription": "Fiyat %100 şeffaf ve 0.6s senkron finality ile canlı güncellenir; en yüksek teklifi verenin kimliği kriptografik mühür arkasında gizli kalır.",
+  "itemHash": "0x7c5ea36004851c764c44143b1dcb59679b11c9a68e5f41497f6cf3d540785350",
+  "seller": "0x1111111111111111111111111111111111111111",
+  "status": "LIVE",
+  "startPriceMon": "0.10",
+  "minIncrementMon": "0.05",
+  "highestBidMon": "0.45",
+  "highestBidderTag": "0x8a4f2c91b7e053d6a1f482c9e703b5d16a9f4c28e1b07d3a5c8f29e4b6d10a4f",
+  "highestBidderDisplay": "GİZLİ MÜHÜR #8A4F",
+  "bidCount": 5,
+  "antiSnipeWindowSec": 10,
+  "antiSnipeExtensions": 2,
+  "endTimeUnix": 1797678600,
+  "remainingSec": 14,
+  "relayerAddress": "0x9999999999999999999999999999999999999999",
+  "explorerBaseUrl": "https://testnet.monadexplorer.com",
+  "bids": [
+    {
+      "bidIndex": 1,
+      "bidderTag": "0x3b12c4e8a9012f7d4c56e89a01b2c3d4e5f60718293a4b5c6d7e8f9012a33b12",
+      "displayTag": "GİZLİ MÜHÜR #3B12",
+      "amountMon": "0.15",
+      "timestampMs": 1797678570000,
+      "elapsedMs": 590,
+      "txHash": "0x0000000000000000000000000000000000000000000000000000000000000101",
+      "txFrom": "0x9999999999999999999999999999999999999999",
+      "status": "OUTBID",
+      "refunded": true,
+      "extendedTimer": false
+    },
+    {
+      "bidIndex": 2,
+      "bidderTag": "0x7e90a1b2c3d4e5f60718293a4b5c6d7e8f9012a3b4c5d6e7f8091a2b3c4d7e90",
+      "displayTag": "GİZLİ MÜHÜR #7E90",
+      "amountMon": "0.25",
+      "timestampMs": 1797678572100,
+      "elapsedMs": 540,
+      "txHash": "0x0000000000000000000000000000000000000000000000000000000000000102",
+      "txFrom": "0x9999999999999999999999999999999999999999",
+      "status": "OUTBID",
+      "refunded": true,
+      "extendedTimer": false
+    },
+    {
+      "bidIndex": 3,
+      "bidderTag": "0x5d44f0e1d2c3b4a5968778695a4b3c2d1e0f9a8b7c6d5e4f3a2b1c0d9e8f5d44",
+      "displayTag": "GİZLİ MÜHÜR #5D44",
+      "amountMon": "0.30",
+      "timestampMs": 1797678574800,
+      "elapsedMs": 610,
+      "txHash": "0x0000000000000000000000000000000000000000000000000000000000000103",
+      "txFrom": "0x9999999999999999999999999999999999999999",
+      "status": "OUTBID",
+      "refunded": true,
+      "extendedTimer": false
+    },
+    {
+      "bidIndex": 4,
+      "bidderTag": "0x3b12c4e8a9012f7d4c56e89a01b2c3d4e5f60718293a4b5c6d7e8f9012a33b12",
+      "displayTag": "GİZLİ MÜHÜR #3B12",
+      "amountMon": "0.40",
+      "timestampMs": 1797678582400,
+      "elapsedMs": 570,
+      "txHash": "0x0000000000000000000000000000000000000000000000000000000000000104",
+      "txFrom": "0x9999999999999999999999999999999999999999",
+      "status": "OUTBID",
+      "refunded": true,
+      "extendedTimer": true
+    },
+    {
+      "bidIndex": 5,
+      "bidderTag": "0x8a4f2c91b7e053d6a1f482c9e703b5d16a9f4c28e1b07d3a5c8f29e4b6d10a4f",
+      "displayTag": "GİZLİ MÜHÜR #8A4F",
+      "amountMon": "0.45",
+      "timestampMs": 1797678585200,
+      "elapsedMs": 590,
+      "txHash": "0x0000000000000000000000000000000000000000000000000000000000000105",
+      "txFrom": "0x9999999999999999999999999999999999999999",
+      "status": "LEADING",
+      "refunded": false,
+      "extendedTimer": true
+    }
+  ],
+  "claim": {
+    "claimed": false,
+    "winnerTag": null,
+    "recipientAddress": null,
+    "claimTxHash": null
+  },
+  "telemetry": {
+    "avgConfirmMs": 580,
+    "totalGasUsed": "412500",
+    "estimatedCostUsd": "0.004",
+    "monadBlockTimeMs": 300,
+    "ethCompareSec": 12
+  },
+  "classicComparison": {
+    "exposedWhaleAddress": "0xAbC1...9F22",
+    "exposedLabel": "Tanınan Koleksiyoner / Rakip Firma",
+    "riskEvents": [
+      {
+        "step": 1,
+        "label": "Kimlik İfşası",
+        "detail": "tx.from doğrudan ana cüzdanı gösterdi → tüm bakiye ve geçmiş harcamalar açık."
+      },
+      {
+        "step": 2,
+        "label": "Takip / Fiyat Şişirme",
+        "detail": "Rakipler balinanın girdiğini görünce 'kesin değerlidir' deyip fiyatı yapay olarak %45 şişirdi."
+      },
+      {
+        "step": 3,
+        "label": "Kaybeden İfşası",
+        "detail": "Açık artırmayı kaybedenlerin maksimum bütçeleri ve ticari ilgileri sonsuza dek zincirde kaldı."
+      }
+    ]
+  }
+}
