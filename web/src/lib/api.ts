@@ -46,7 +46,22 @@ function buildUrl(path: string): string {
   return `${base}${path}`;
 }
 
-async function fetchJson<T>(
+function isRateLimitMessage(msg: string): boolean {
+  return /\b429\b|rate\s*limit/i.test(msg);
+}
+
+function sanitizeErrorMessage(raw: string): string {
+  if (isRateLimitMessage(raw)) {
+    return 'Monad Testnet ağı şu an yoğun (hız sınırı). Birkaç saniye bekleyip tekrar deneyin.';
+  }
+  const cutRaw = raw.split(/Raw Call Arguments:|Contract Call:|Version:\s*viem/i)[0]?.trim() || raw;
+  if (cutRaw.length > 180) {
+    return `${cutRaw.slice(0, 177)}...`;
+  }
+  return cutRaw;
+}
+
+async function fetchJsonOnce<T>(
   path: string,
   init?: RequestInit,
   timeoutMs = 2500,
@@ -74,6 +89,29 @@ async function fetchJson<T>(
     return data;
   } finally {
     window.clearTimeout(timer);
+  }
+}
+
+async function fetchJson<T>(
+  path: string,
+  init?: RequestInit,
+  timeoutMs = 2500,
+  retryOnRateLimit = false,
+): Promise<T> {
+  try {
+    return await fetchJsonOnce<T>(path, init, timeoutMs);
+  } catch (err) {
+    const rawMsg = err instanceof Error ? err.message : String(err);
+    if (retryOnRateLimit && isRateLimitMessage(rawMsg)) {
+      await new Promise((resolve) => window.setTimeout(resolve, 1500));
+      try {
+        return await fetchJsonOnce<T>(path, init, timeoutMs);
+      } catch (retryErr) {
+        const retryMsg = retryErr instanceof Error ? retryErr.message : String(retryErr);
+        throw new Error(sanitizeErrorMessage(retryMsg));
+      }
+    }
+    throw new Error(sanitizeErrorMessage(rawMsg));
   }
 }
 
@@ -129,7 +167,8 @@ export async function createAuctionApi(
       headers: hostKey ? { 'X-Host-Key': hostKey } : undefined,
       body: JSON.stringify(input),
     },
-    10000,
+    15000,
+    true,
   );
   const auction = 'auction' in res ? res.auction : res;
   return { ...auction, mode: 'live' };
@@ -178,6 +217,7 @@ export async function placeBidApi(
       }),
     },
     15000,
+    true,
   );
   return { ...res, auction: { ...res.auction, mode: 'live' } };
 }
@@ -193,6 +233,7 @@ export async function startDemoWarApi(
       headers: hostKey ? { 'X-Host-Key': hostKey } : undefined,
     },
     25000,
+    true,
   );
   return { ...res, auction: { ...res.auction, mode: 'live' } };
 }
@@ -224,6 +265,7 @@ export async function claimWinApi(
       }),
     },
     15000,
+    true,
   );
   return { ...res, auction: { ...res.auction, mode: 'live' } };
 }
@@ -261,6 +303,7 @@ export async function createSyndicateApi(
       }),
     },
     15000,
+    true,
   );
   return { ...res, auction: { ...res.auction, mode: 'live' } };
 }
@@ -295,6 +338,7 @@ export async function joinSyndicateApi(
       }),
     },
     15000,
+    true,
   );
   return { ...res, auction: { ...res.auction, mode: 'live' } };
 }
@@ -333,6 +377,7 @@ export async function placeSyndicateBidApi(
       }),
     },
     15000,
+    true,
   );
   return { ...res, auction: { ...res.auction, mode: 'live' } };
 }
@@ -371,6 +416,7 @@ export async function revealSyndicateApi(
       }),
     },
     15000,
+    true,
   );
   return { ...res, auction: { ...res.auction, mode: 'live' } };
 }
@@ -406,6 +452,7 @@ export async function withdrawSyndicateApi(
       }),
     },
     15000,
+    true,
   );
   return { ...res, auction: { ...res.auction, mode: 'live' } };
 }

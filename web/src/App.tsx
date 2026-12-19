@@ -202,11 +202,23 @@ export default function App() {
     if (!liveBackendReady || snapshot.mode !== 'live') return undefined;
     let active = true;
     let tick = 0;
-    const id = window.setInterval(async () => {
+
+    const pollNow = async () => {
+      if (document.hidden || busy || warRunning) return;
       tick += 1;
       try {
+        if (snapshot.status !== 'LIVE') {
+          // Ended/claimed: only check lightweight in-memory auction ID list (zero heavy RPC spam)
+          const ids = await listAuctionIdsApi();
+          if (ids.length > 0 && ids[0] > snapshot.auctionId) {
+            const fresh = await getAuctionApi(ids[0], true);
+            if (active) setSnapshot(fresh);
+          }
+          return;
+        }
+
         let targetId = snapshot.auctionId;
-        if (tick % 4 === 0) {
+        if (tick % 3 === 0) {
           const ids = await listAuctionIdsApi();
           if (ids.length > 0 && ids[0] > targetId) {
             targetId = ids[0];
@@ -215,14 +227,28 @@ export default function App() {
         const fresh = await getAuctionApi(targetId, true);
         if (active) setSnapshot(fresh);
       } catch {
-        // Ignore transient polling hiccups
+        // Ignore transient polling / rate-limit hiccups
       }
-    }, 750);
+    };
+
+    const intervalMs = snapshot.status === 'LIVE' ? 3500 : 5000;
+    const id = window.setInterval(() => {
+      void pollNow();
+    }, intervalMs);
+
+    const onVisibility = () => {
+      if (!document.hidden) {
+        void pollNow();
+      }
+    };
+    document.addEventListener('visibilitychange', onVisibility);
+
     return () => {
       active = false;
       window.clearInterval(id);
+      document.removeEventListener('visibilitychange', onVisibility);
     };
-  }, [liveBackendReady, snapshot.mode, snapshot.auctionId]);
+  }, [liveBackendReady, snapshot.mode, snapshot.auctionId, snapshot.status, busy, warRunning]);
 
   useEffect(() => {
     if (snapshot.status !== 'LIVE') return undefined;
