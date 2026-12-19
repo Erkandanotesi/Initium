@@ -96,43 +96,51 @@ export function SettlementAndRevealModal({
               </div>
             </div>
 
-            {syndicate.revealed && syndicate.creatorReveal && syndicate.partnerReveal ? (
+            {(syndicate.creatorReveal || syndicate.partnerReveal) && (
               <div className="mt-4 space-y-2.5">
-                <div className="rounded-2xl bg-slate-50 p-3.5">
-                  <div className="flex justify-between text-xs font-semibold text-slate-500">
-                    <span>Kurucu</span>
-                    <span className="text-slate-900">%{syndicate.creatorSharePct}</span>
+                {syndicate.creatorReveal && (
+                  <div className="rounded-2xl bg-slate-50 p-3.5">
+                    <div className="flex justify-between text-xs font-semibold text-slate-500">
+                      <span>Kurucu</span>
+                      <span className="text-slate-900">%{syndicate.creatorSharePct}</span>
+                    </div>
+                    <p className="mt-1 break-all font-mono text-xs font-semibold text-slate-950">
+                      {syndicate.creatorReveal.revealAddr}
+                    </p>
+                    <p className="mt-1 text-xs text-slate-600">
+                      {syndicate.creatorReveal.contactNote}
+                    </p>
                   </div>
-                  <p className="mt-1 break-all font-mono text-xs font-semibold text-slate-950">
-                    {syndicate.creatorReveal.revealAddr}
-                  </p>
-                  <p className="mt-1 text-xs text-slate-600">
-                    {syndicate.creatorReveal.contactNote}
-                  </p>
-                </div>
+                )}
 
-                <div className="rounded-2xl bg-slate-50 p-3.5">
-                  <div className="flex justify-between text-xs font-semibold text-slate-500">
-                    <span>Ortak</span>
-                    <span className="text-monad-600">%{syndicate.partnerSharePct}</span>
+                {syndicate.partnerReveal && (
+                  <div className="rounded-2xl bg-slate-50 p-3.5">
+                    <div className="flex justify-between text-xs font-semibold text-slate-500">
+                      <span>Ortak</span>
+                      <span className="text-monad-600">%{syndicate.partnerSharePct}</span>
+                    </div>
+                    <p className="mt-1 break-all font-mono text-xs font-semibold text-slate-950">
+                      {syndicate.partnerReveal.revealAddr}
+                    </p>
+                    <p className="mt-1 text-xs text-slate-600">
+                      {syndicate.partnerReveal.contactNote}
+                    </p>
                   </div>
-                  <p className="mt-1 break-all font-mono text-xs font-semibold text-slate-950">
-                    {syndicate.partnerReveal.revealAddr}
-                  </p>
-                  <p className="mt-1 text-xs text-slate-600">
-                    {syndicate.partnerReveal.contactNote}
-                  </p>
-                </div>
+                )}
 
-                <button
-                  type="button"
-                  onClick={onClose}
-                  className="mt-2 min-h-[48px] w-full rounded-xl bg-slate-950 text-sm font-semibold text-white"
-                >
-                  Kapat
-                </button>
+                {syndicate.revealed && (
+                  <button
+                    type="button"
+                    onClick={onClose}
+                    className="mt-2 min-h-[48px] w-full rounded-xl bg-slate-950 text-sm font-semibold text-white"
+                  >
+                    Kapat
+                  </button>
+                )}
               </div>
-            ) : (
+            )}
+
+            {!syndicate.revealed && (
               <form
                 className="mt-4 space-y-3"
                 onSubmit={async (e) => {
@@ -142,7 +150,7 @@ export function SettlementAndRevealModal({
               >
                 <div>
                   <label className="mb-1 block text-xs font-semibold text-slate-700">
-                    Teslimat Adresi
+                    {syndicate.creatorReveal ? 'Ortağın Teslimat Adresi' : 'Teslimat Adresi'}
                   </label>
                   <input
                     type="text"

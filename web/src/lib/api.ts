@@ -97,6 +97,22 @@ export async function checkHealth(): Promise<HealthResponse | null> {
   }
 }
 
+export async function listAuctionIdsApi(): Promise<number[]> {
+  try {
+    const res = await fetchJson<{ ok: boolean; auctionIds: number[] }>(
+      '/api/auctions',
+      { method: 'GET' },
+      3000,
+    );
+    if (res && Array.isArray(res.auctionIds)) {
+      return res.auctionIds;
+    }
+    return [];
+  } catch {
+    return [];
+  }
+}
+
 export async function createAuctionApi(
   input: CreateAuctionInput,
   liveMode: boolean,
@@ -153,6 +169,7 @@ export async function placeBidApi(
       method: 'POST',
       body: JSON.stringify({
         amountMon,
+        bidAmountMon: amountMon,
         bidderTag: signed.bidderTag,
         displayTag: signed.displayTag,
         ephemeralAddr: signed.ephemeralAddr,
@@ -160,7 +177,7 @@ export async function placeBidApi(
         signature: signed.signature,
       }),
     },
-    10000,
+    15000,
   );
   return { ...res, auction: { ...res.auction, mode: 'live' } };
 }
@@ -206,7 +223,7 @@ export async function claimWinApi(
         signature: signed.signature,
       }),
     },
-    12000,
+    15000,
   );
   return { ...res, auction: { ...res.auction, mode: 'live' } };
 }
@@ -243,7 +260,7 @@ export async function createSyndicateApi(
         signature: signed.signature,
       }),
     },
-    12000,
+    15000,
   );
   return { ...res, auction: { ...res.auction, mode: 'live' } };
 }
@@ -277,7 +294,7 @@ export async function joinSyndicateApi(
         signature: signed.signature,
       }),
     },
-    12000,
+    15000,
   );
   return { ...res, auction: { ...res.auction, mode: 'live' } };
 }
@@ -306,6 +323,7 @@ export async function placeSyndicateBidApi(
     {
       method: 'POST',
       body: JSON.stringify({
+        amountMon: bidAmountMon,
         bidAmountMon,
         topUpMon: topUpMon && Number(topUpMon) > 0 ? topUpMon : undefined,
         signerTag: signed.bidderTag,
@@ -314,7 +332,7 @@ export async function placeSyndicateBidApi(
         signature: signed.signature,
       }),
     },
-    12000,
+    15000,
   );
   return { ...res, auction: { ...res.auction, mode: 'live' } };
 }
@@ -327,6 +345,7 @@ export async function revealSyndicateApi(
   signed: SignedEphemeralPayload,
   liveMode: boolean,
   currentSnapshot: AuctionSnapshot,
+  role?: 'creator' | 'partner',
 ): Promise<{ ok: boolean; syndicate: SyndicateRecord; auction: AuctionSnapshot }> {
   if (!liveMode) {
     return revealMockSyndicateWin(currentSnapshot, syndicateId, revealAddr, contactNote, {
@@ -342,6 +361,7 @@ export async function revealSyndicateApi(
     {
       method: 'POST',
       body: JSON.stringify({
+        role,
         revealAddr,
         contactNote,
         signerTag: signed.bidderTag,
@@ -350,7 +370,7 @@ export async function revealSyndicateApi(
         signature: signed.signature,
       }),
     },
-    12000,
+    15000,
   );
   return { ...res, auction: { ...res.auction, mode: 'live' } };
 }
@@ -385,7 +405,7 @@ export async function withdrawSyndicateApi(
         signature: signed.signature,
       }),
     },
-    12000,
+    15000,
   );
   return { ...res, auction: { ...res.auction, mode: 'live' } };
 }

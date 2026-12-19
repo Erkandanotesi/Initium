@@ -17,7 +17,7 @@ function formatCountdown(sec: number): string {
   return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
 }
 
-export function friendlyTag(raw: string): string {
+export function friendlyTag(raw: string | null | undefined): string {
   if (!raw) return 'Henüz teklif yok';
   return raw
     .replace(/ORTAK MÜHÜR/g, 'Ortak Grup')
@@ -55,7 +55,7 @@ export function HeroDuelSection({
     (s) => s.syndicateTag && s.syndicateTag === snapshot.highestBidderTag,
   );
   const leaderIsSyndicate = Boolean(
-    highestSyn || snapshot.highestBidderDisplay.includes('ORTAK MÜHÜR'),
+    highestSyn || (snapshot.highestBidderDisplay ?? '').includes('ORTAK MÜHÜR'),
   );
 
   const presets = [minNextBid, minNextBid + 0.05, minNextBid + 0.1];

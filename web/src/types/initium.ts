@@ -1,7 +1,7 @@
 export type AuctionMode = 'live' | 'recorded-live' | 'mock';
-export type AuctionStatus = 'LIVE' | 'ENDED';
+export type AuctionStatus = 'LIVE' | 'ENDED' | 'CLAIMED';
 
-export type BidStatus = 'LEADING' | 'OUTBID';
+export type BidStatus = 'LEADING' | 'OUTBID' | 'WON';
 
 export interface BidRecord {
   bidIndex: number;
@@ -23,10 +23,14 @@ export interface BidRecord {
 export type SyndicateStatus =
   | 'OPEN_LISTING'
   | 'ACTIVE'
+  | 'ACTIVE_READY'
   | 'ACTIVE_LEADING'
   | 'ACTIVE_OUTBID'
   | 'WON'
+  | 'WON_PARTIAL_REVEAL'
+  | 'WON_REVEALED'
   | 'LOST'
+  | 'WITHDRAWN'
   | 'CANCELLED';
 
 export interface SyndicateRevealInfo {
@@ -59,6 +63,7 @@ export interface SyndicateRecord {
   creatorWithdrawn?: boolean;
   partnerWithdrawn?: boolean;
   txHash: string;
+  joinTxHash?: string;
 }
 
 export interface ClaimRecord {
@@ -104,7 +109,7 @@ export interface AuctionSnapshot {
   minIncrementMon: string;
   highestBidMon: string;
   highestBidderTag: string | null;
-  highestBidderDisplay: string;
+  highestBidderDisplay: string | null;
   bidCount: number;
   antiSnipeWindowSec: number;
   antiSnipeExtensions: number;

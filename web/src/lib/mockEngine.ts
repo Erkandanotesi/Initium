@@ -115,8 +115,9 @@ export function clearSharedMockSnapshot(): void {
 export function getInitialMockSnapshot(): AuctionSnapshot {
   const snap = cloneSnapshot(mockSeed) as AuctionSnapshot;
   const nowSec = Math.floor(Date.now() / 1000);
-  const initialRemaining = Math.max(25, snap.remainingSec || 25);
-  snap.mode = 'mock';
+  const initialRemaining = Math.max(30, snap.remainingSec || 30);
+  const hasRealHash = snap.bids.some((b) => !/^0x0+[0-9a-f]{0,4}$/i.test(b.txHash));
+  snap.mode = hasRealHash ? 'recorded-live' : 'mock';
   snap.status = 'LIVE';
   snap.remainingSec = initialRemaining;
   snap.endTimeUnix = nowSec + initialRemaining;

@@ -31,6 +31,7 @@ import {
   getExpectedHostKey,
   isForcedMockUrl,
   joinSyndicateApi,
+  listAuctionIdsApi,
   placeBidApi,
   placeSyndicateBidApi,
   revealSyndicateApi,
@@ -63,11 +64,19 @@ function isHostPathname(pathname: string): boolean {
 }
 
 function getInitialSnapshot(): AuctionSnapshot {
+  if (isForcedMockUrl()) {
+    const stored = loadSharedMockSnapshot();
+    const hasRealHash = stored?.bids?.some((b) => !/^0x0+[0-9a-f]{0,4}$/i.test(b.txHash));
+    if (stored && hasRealHash) {
+      return stored;
+    }
+    return getRecordedReplaySnapshot();
+  }
   const stored = loadSharedMockSnapshot();
   if (stored) {
     return stored;
   }
-  return isForcedMockUrl() ? getRecordedReplaySnapshot() : getInitialMockSnapshot();
+  return getInitialMockSnapshot();
 }
 
 export default function App() {
@@ -129,7 +138,7 @@ export default function App() {
 
   // Sync mock state across tabs (/host <-> /) via localStorage
   useEffect(() => {
-    if (!liveBackendReady || snapshot.mode !== 'live') {
+    if (!liveBackendReady && snapshot.mode !== 'live') {
       saveSharedMockSnapshot(snapshot);
     }
   }, [snapshot, liveBackendReady]);
@@ -172,7 +181,9 @@ export default function App() {
       if (health) {
         setLiveBackendReady(true);
         try {
-          const liveAuction = await getAuctionApi(1, true);
+          const ids = await listAuctionIdsApi();
+          const targetId = ids.length > 0 ? ids[0] : 3;
+          const liveAuction = await getAuctionApi(targetId, true);
           if (active) setSnapshot(liveAuction);
         } catch {
           setSnapshot((prev) => ({ ...prev, mode: 'live' }));
@@ -190,14 +201,23 @@ export default function App() {
   useEffect(() => {
     if (!liveBackendReady || snapshot.mode !== 'live') return undefined;
     let active = true;
+    let tick = 0;
     const id = window.setInterval(async () => {
+      tick += 1;
       try {
-        const fresh = await getAuctionApi(snapshot.auctionId, true);
+        let targetId = snapshot.auctionId;
+        if (tick % 4 === 0) {
+          const ids = await listAuctionIdsApi();
+          if (ids.length > 0 && ids[0] > targetId) {
+            targetId = ids[0];
+          }
+        }
+        const fresh = await getAuctionApi(targetId, true);
         if (active) setSnapshot(fresh);
       } catch {
         // Ignore transient polling hiccups
       }
-    }, 500);
+    }, 750);
     return () => {
       active = false;
       window.clearInterval(id);
@@ -483,6 +503,9 @@ export default function App() {
         contactNote,
       });
       setIdentity(nextIdentity);
+      const targetSyn = snapshot.syndicates.find((s) => s.syndicateId === syndicateId);
+      const role: 'creator' | 'partner' =
+        targetSyn?.creatorReveal && !targetSyn?.partnerReveal ? 'partner' : 'creator';
       const res = await revealSyndicateApi(
         snapshot.auctionId,
         syndicateId,
@@ -491,6 +514,7 @@ export default function App() {
         signed,
         liveBackendReady && snapshot.mode === 'live',
         snapshot,
+        role,
       );
       setSnapshot(res.auction);
       showToast('success', 'Bilgiler paylaşıldı.');

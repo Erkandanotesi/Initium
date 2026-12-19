@@ -52,7 +52,9 @@ export function BidFeedAndExplorerProof({ snapshot }: BidFeedAndExplorerProofPro
                   </span>
                 </div>
                 <p className="mt-0.5 text-xs text-slate-500">
-                  {bid.status === 'LEADING' ? (
+                  {bid.status === 'WON' ? (
+                    <span className="font-semibold text-emerald-700">Kazandı</span>
+                  ) : bid.status === 'LEADING' ? (
                     <span className="font-semibold text-emerald-700">Önde</span>
                   ) : bid.refunded ? (
                     'İade edildi'
@@ -105,7 +107,7 @@ export function BidFeedAndExplorerProof({ snapshot }: BidFeedAndExplorerProofPro
               className="inline-flex min-h-[40px] w-full items-center justify-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 font-semibold text-slate-800 transition hover:bg-slate-50"
             >
               <ExternalLink className="h-3.5 w-3.5 text-slate-500" />
-              {isMockHash ? 'Örnek kaydı aç (Demo)' : 'İşlemi doğrula'}
+              {isMockHash ? 'Örnek kaydı aç (Demo)' : "Explorer'da doğrula"}
             </a>
           </div>
         )}

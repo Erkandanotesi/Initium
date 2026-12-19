@@ -194,11 +194,16 @@ export function SyndicateBoard({
             ) : (
               activeSyndicates.map((syn) => {
                 const isWinner =
-                  !isLive &&
-                  Boolean(syn.syndicateTag && syn.syndicateTag === snapshot.highestBidderTag);
+                  syn.status === 'WON' ||
+                  syn.status === 'WON_PARTIAL_REVEAL' ||
+                  syn.status === 'WON_REVEALED' ||
+                  (!isLive &&
+                    Boolean(syn.syndicateTag && syn.syndicateTag === snapshot.highestBidderTag));
                 const isLeading = isLive && syn.status === 'ACTIVE_LEADING';
+                const isWithdrawn = syn.status === 'WITHDRAWN';
                 const isLostOrCancelled =
                   syn.status === 'CANCELLED' ||
+                  isWithdrawn ||
                   (!isLive && !isWinner && Boolean(syn.syndicateTag));
                 const defaultBidVal =
                   jointBidInputs[syn.syndicateId] ??
@@ -236,7 +241,11 @@ export function SyndicateBoard({
                       )}
                       {!isLive && !isWinner && (
                         <span className="rounded-full bg-slate-200 px-2.5 py-0.5 text-[11px] font-semibold text-slate-700">
-                          {syn.status === 'CANCELLED' ? 'İptal' : 'Kaybetti'}
+                          {syn.status === 'CANCELLED'
+                            ? 'İptal'
+                            : isWithdrawn
+                              ? 'İade edildi'
+                              : 'Kaybetti'}
                         </span>
                       )}
                     </div>
@@ -338,10 +347,11 @@ export function SyndicateBoard({
                       <button
                         type="button"
                         onClick={() => onOpenWithdrawModal(syn)}
-                        className="mt-3 flex min-h-[46px] w-full items-center justify-center gap-1.5 rounded-xl border border-slate-300 bg-white px-4 text-sm font-semibold text-slate-800"
+                        disabled={isWithdrawn || Boolean(syn.creatorWithdrawn && syn.partnerWithdrawn)}
+                        className="mt-3 flex min-h-[46px] w-full items-center justify-center gap-1.5 rounded-xl border border-slate-300 bg-white px-4 text-sm font-semibold text-slate-800 disabled:opacity-50"
                       >
                         <Wallet className="h-4 w-4" />
-                        {syn.creatorWithdrawn || syn.partnerWithdrawn
+                        {isWithdrawn || syn.creatorWithdrawn || syn.partnerWithdrawn
                           ? 'İade tamamlandı'
                           : 'Payını Geri Al'}
                       </button>
