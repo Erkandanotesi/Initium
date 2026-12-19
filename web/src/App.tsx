@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Activity, AlertCircle, CheckCircle2, Flame, X } from 'lucide-react';
+import { AlertCircle, CheckCircle2, Flame, History, X } from 'lucide-react';
 import type {
   AuctionSnapshot,
   CreateAuctionInput,
@@ -58,8 +58,9 @@ import {
 } from './components/SettlementAndRevealModal';
 import { EngineeringAndLimits } from './components/EngineeringAndLimits';
 import { HostPanel } from './components/HostPanel';
+import { AuctionsList } from './components/AuctionsList';
 
-type AppTab = 'auction' | 'feed';
+type AppTab = 'auction' | 'auctions';
 
 interface ToastMessage {
   kind: 'success' | 'error';
@@ -117,6 +118,10 @@ export default function App() {
   const [walletBalanceMon, setWalletBalanceMon] = useState<string | null>(null);
   const [balanceLoading, setBalanceLoading] = useState(false);
   const [activeTab, setActiveTab] = useState<AppTab>('auction');
+  const [auctionIds, setAuctionIds] = useState<number[]>([]);
+  const [cachedAuctions, setCachedAuctions] = useState<Record<number, AuctionSnapshot>>({});
+  const [viewingHistoryId, setViewingHistoryId] = useState<number | null>(null);
+  const [loadingAuctionId, setLoadingAuctionId] = useState<number | null>(null);
   const [liveBackendReady, setLiveBackendReady] = useState(false);
   const [busy, setBusy] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
@@ -200,7 +205,10 @@ export default function App() {
         setLiveBackendReady(true);
         try {
           const ids = await listAuctionIdsApi();
-          const targetId = ids.length > 0 ? ids[0] : 3;
+          if (active && ids.length > 0) {
+            setAuctionIds([...ids].sort((a, b) => b - a));
+          }
+          const targetId = ids.length > 0 ? Math.max(...ids) : 3;
           const liveAuction = await getAuctionApi(targetId, true);
           if (active) setSnapshot(liveAuction);
         } catch {
@@ -222,8 +230,17 @@ export default function App() {
       if (force) setRefreshing(true);
       try {
         const ids = await listAuctionIdsApi();
+        if (ids.length > 0) {
+          setAuctionIds([...ids].sort((a, b) => b - a));
+        }
         const latestId = ids.length > 0 ? Math.max(...ids) : snapshot.auctionId;
-        const hasNewer = latestId > snapshot.auctionId;
+
+        // If user intentionally opened a past auction, don't override their view automatically
+        if (!force && viewingHistoryId !== null && viewingHistoryId !== latestId) {
+          return;
+        }
+
+        const hasNewer = latestId > snapshot.auctionId && viewingHistoryId === null;
 
         if (hasNewer) {
           setPendingAuctionId(latestId);
@@ -235,7 +252,12 @@ export default function App() {
           return;
         }
 
-        const targetId = hasNewer ? latestId : pendingAuctionId ?? snapshot.auctionId;
+        const targetId =
+          viewingHistoryId !== null && !force
+            ? viewingHistoryId
+            : hasNewer
+              ? latestId
+              : pendingAuctionId ?? snapshot.auctionId;
         const fresh = await getAuctionApi(targetId, true);
         setSnapshot(fresh);
         setPendingAuctionId(null);
@@ -253,13 +275,21 @@ export default function App() {
         if (force) setRefreshing(false);
       }
     },
-    [liveBackendReady, busy, warRunning, snapshot.auctionId, snapshot.status, pendingAuctionId],
+    [
+      liveBackendReady,
+      busy,
+      warRunning,
+      snapshot.auctionId,
+      snapshot.status,
+      pendingAuctionId,
+      viewingHistoryId,
+    ],
   );
 
   useEffect(() => {
     if (!liveBackendReady || snapshot.mode !== 'live') return undefined;
 
-    const intervalMs = snapshot.status === 'LIVE' || pendingAuctionId !== null ? 3000 : 2500;
+    const intervalMs = snapshot.status === 'LIVE' || pendingAuctionId !== null ? 2500 : 2500;
     const id = window.setInterval(() => {
       void syncLatestAuction(false);
     }, intervalMs);
@@ -465,7 +495,8 @@ export default function App() {
   // Keep session's on-chain tags aligned with the active auction
   useEffect(() => {
     setMyOnChainTags(loadMyTagsForAuction(snapshot.auctionId));
-  }, [snapshot.auctionId]);
+    setCachedAuctions((prev) => ({ ...prev, [snapshot.auctionId]: snapshot }));
+  }, [snapshot]);
 
   const budgetState = computeParticipantBudget(snapshot, identity.bidderTag, myOnChainTags);
 
@@ -704,15 +735,49 @@ export default function App() {
     }
   };
 
-  const activeModalSyndicate: SyndicateRecord | null =
-    modalSyndicateId !== null
-      ? snapshot.syndicates.find((s) => s.syndicateId === modalSyndicateId) ?? null
-      : null;
+  const latestAuctionId =
+    auctionIds.length > 0 ? Math.max(...auctionIds, snapshot.auctionId) : snapshot.auctionId;
 
   const switchTab = (tab: AppTab) => {
     setActiveTab(tab);
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
+
+  const handleSelectAuction = async (id: number) => {
+    setSyncWarning(null);
+    if (id === latestAuctionId) {
+      setViewingHistoryId(null);
+    } else {
+      setViewingHistoryId(id);
+    }
+
+    if (cachedAuctions[id] && (id !== latestAuctionId || !liveBackendReady)) {
+      setSnapshot(cachedAuctions[id]!);
+      switchTab('auction');
+      return;
+    }
+
+    if (!liveBackendReady) {
+      switchTab('auction');
+      return;
+    }
+
+    setLoadingAuctionId(id);
+    try {
+      const fresh = await getAuctionApi(id, true);
+      setSnapshot(fresh);
+      switchTab('auction');
+    } catch (err) {
+      showToast('error', err instanceof Error ? err.message : `Müzayede #${id} yüklenemedi.`);
+    } finally {
+      setLoadingAuctionId(null);
+    }
+  };
+
+  const activeModalSyndicate: SyndicateRecord | null =
+    modalSyndicateId !== null
+      ? snapshot.syndicates.find((s) => s.syndicateId === modalSyndicateId) ?? null
+      : null;
 
   return (
     <div className="min-h-screen bg-white text-slate-900">
@@ -780,9 +845,9 @@ export default function App() {
         </main>
       ) : (
         <>
-          {/* Public Bidder App */}
+          {/* Public Bidder App — Active Auction Inline Flow + Müzayedeler History Tab */}
           <main className="mx-auto max-w-lg space-y-5 px-4 pb-24 pt-4 sm:pt-6 lg:pb-12">
-            {/* Desktop clean 2-pill tab switcher */}
+            {/* Desktop 2-tab pill switcher */}
             <div className="hidden grid-cols-2 rounded-2xl bg-slate-100 p-1 lg:grid">
               <button
                 type="button"
@@ -797,33 +862,43 @@ export default function App() {
               </button>
               <button
                 type="button"
-                onClick={() => switchTab('feed')}
+                onClick={() => switchTab('auctions')}
                 className={`min-h-[42px] rounded-xl text-xs font-semibold transition ${
-                  activeTab === 'feed'
+                  activeTab === 'auctions'
                     ? 'bg-white text-slate-950 shadow-sm'
                     : 'text-slate-500'
                 }`}
               >
-                Teklifler ({snapshot.bidCount})
+                Müzayedeler ({Math.max(1, auctionIds.length)})
               </button>
             </div>
 
-            {syncWarning && (
-              <div className="flex items-center justify-between gap-2 rounded-2xl border border-amber-200 bg-amber-50 px-4 py-2.5 text-xs font-medium text-amber-900">
-                <span>{syncWarning}</span>
-                <button
-                  type="button"
-                  onClick={() => void syncLatestAuction(true)}
-                  disabled={refreshing}
-                  className="shrink-0 rounded-lg bg-amber-900 px-2.5 py-1 text-[11px] font-semibold text-white transition hover:bg-amber-800 disabled:opacity-50"
-                >
-                  Tekrar dene
-                </button>
-              </div>
-            )}
-
             {activeTab === 'auction' && (
               <>
+                {viewingHistoryId !== null && viewingHistoryId !== latestAuctionId && (
+                  <button
+                    type="button"
+                    onClick={() => void handleSelectAuction(latestAuctionId)}
+                    className="flex w-full items-center justify-center rounded-2xl bg-slate-950 px-4 py-2.5 text-xs font-semibold text-white transition hover:bg-slate-800"
+                  >
+                    Güncel müzayedeye dön (#{latestAuctionId}) →
+                  </button>
+                )}
+
+                {syncWarning && (
+                  <div className="flex items-center justify-between gap-2 rounded-2xl border border-amber-200 bg-amber-50 px-4 py-2.5 text-xs font-medium text-amber-900">
+                    <span>{syncWarning}</span>
+                    <button
+                      type="button"
+                      onClick={() => void syncLatestAuction(true)}
+                      disabled={refreshing}
+                      className="shrink-0 rounded-lg bg-amber-900 px-2.5 py-1 text-[11px] font-semibold text-white transition hover:bg-amber-800 disabled:opacity-50"
+                    >
+                      Tekrar dene
+                    </button>
+                  </div>
+                )}
+
                 <HeroDuelSection
                   snapshot={snapshot}
                   identity={identity}
@@ -870,15 +945,28 @@ export default function App() {
                     busy={busy}
                   />
                 )}
+
+                {(snapshot.status === 'LIVE' || snapshot.bids.length > 0) && (
+                  <BidFeedAndExplorerProof snapshot={snapshot} />
+                )}
               </>
             )}
 
-            {activeTab === 'feed' && <BidFeedAndExplorerProof snapshot={snapshot} />}
+            {activeTab === 'auctions' && (
+              <AuctionsList
+                currentSnapshot={snapshot}
+                auctionIds={auctionIds}
+                latestAuctionId={latestAuctionId}
+                cachedById={cachedAuctions}
+                loadingId={loadingAuctionId}
+                onSelectAuction={handleSelectAuction}
+              />
+            )}
 
             <EngineeringAndLimits />
           </main>
 
-          {/* Fixed Mobile Bottom Navigation (2 Clean Tabs) */}
+          {/* Fixed Mobile Bottom Navigation (2 Clean Tabs: Müzayede | Müzayedeler) */}
           <nav
             className="pb-safe fixed bottom-0 left-0 right-0 z-40 border-t border-slate-200 bg-white/95 backdrop-blur-md lg:hidden"
             aria-label="Ana menü"
@@ -900,16 +988,16 @@ export default function App() {
 
               <button
                 type="button"
-                onClick={() => switchTab('feed')}
+                onClick={() => switchTab('auctions')}
                 className={`relative flex min-h-[54px] flex-col items-center justify-center gap-0.5 rounded-xl text-[11px] font-semibold transition ${
-                  activeTab === 'feed' ? 'text-slate-950' : 'text-slate-400'
+                  activeTab === 'auctions' ? 'text-slate-950' : 'text-slate-400'
                 }`}
               >
-                <Activity className="h-5 w-5" />
-                <span>Teklifler</span>
-                {snapshot.bidCount > 0 && (
-                  <span className="absolute right-12 top-1.5 flex h-4 min-w-[16px] items-center justify-center rounded-full bg-slate-900 px-1 font-mono text-[9px] font-bold text-white">
-                    {snapshot.bidCount}
+                <History className="h-5 w-5" />
+                <span>Müzayedeler</span>
+                {auctionIds.length > 0 && (
+                  <span className="absolute right-10 top-1.5 flex h-4 min-w-[16px] items-center justify-center rounded-full bg-slate-900 px-1 font-mono text-[9px] font-bold text-white">
+                    {auctionIds.length}
                   </span>
                 )}
               </button>

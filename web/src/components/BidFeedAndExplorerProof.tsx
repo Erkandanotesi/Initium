@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
 import { ChevronDown, ExternalLink, EyeOff, ShieldCheck, Users } from 'lucide-react';
 import type { AuctionSnapshot } from '../types/initium';
+import { parseMon } from '../lib/mockEngine';
 import { friendlyTag } from './HeroDuelSection';
 
 interface BidFeedAndExplorerProofProps {
@@ -12,69 +13,97 @@ function isPlaceholderHash(hash: string): boolean {
 }
 
 export function BidFeedAndExplorerProof({ snapshot }: BidFeedAndExplorerProofProps) {
+  // Always sort strictly highest amount first, newest bidIndex as tie-breaker
   const orderedBids = useMemo(
-    () => [...snapshot.bids].sort((a, b) => b.bidIndex - a.bidIndex),
+    () =>
+      [...snapshot.bids].sort((a, b) => {
+        const diff = parseMon(b.amountMon) - parseMon(a.amountMon);
+        if (Math.abs(diff) > 1e-9) return diff;
+        return b.bidIndex - a.bidIndex;
+      }),
     [snapshot.bids],
   );
   const [showProof, setShowProof] = useState(false);
 
-  const latestBid = orderedBids[0] ?? null;
-  const explorerUrl = latestBid
-    ? `${snapshot.explorerBaseUrl.replace(/\/+$/, '')}/tx/${latestBid.txHash}`
+  const highestBid = orderedBids[0] ?? null;
+  const explorerUrl = highestBid
+    ? `${snapshot.explorerBaseUrl.replace(/\/+$/, '')}/tx/${highestBid.txHash}`
     : snapshot.explorerBaseUrl;
-  const isMockHash = latestBid ? isPlaceholderHash(latestBid.txHash) : snapshot.mode === 'mock';
+  const isMockHash = highestBid ? isPlaceholderHash(highestBid.txHash) : snapshot.mode === 'mock';
+  const isLive = snapshot.status === 'LIVE';
 
   return (
     <section className="overflow-hidden rounded-3xl border border-slate-200 bg-white">
       <div className="flex items-center justify-between border-b border-slate-100 px-5 py-4">
-        <h2 className="font-display text-lg font-bold text-slate-950">Teklifler</h2>
-        <span className="text-xs font-medium text-slate-500">{snapshot.bids.length} teklif</span>
+        <div className="flex items-center gap-2">
+          {isLive && <span className="h-2 w-2 animate-pulse rounded-full bg-emerald-500" />}
+          <h2 className="font-display text-lg font-bold text-slate-950">
+            {isLive ? 'Canlı Teklifler' : 'Teklifler'}
+          </h2>
+        </div>
+        <span className="text-xs font-medium text-slate-500">
+          {snapshot.bids.length} teklif · en yüksek üstte
+        </span>
       </div>
 
       {orderedBids.length === 0 ? (
-        <p className="p-6 text-center text-xs text-slate-500">Henüz teklif verilmedi.</p>
+        <p className="p-6 text-center text-xs text-slate-500">
+          {isLive ? 'İlk teklif bekleniyor...' : 'Henüz teklif verilmedi.'}
+        </p>
       ) : (
         <div className="divide-y divide-slate-100">
-          {orderedBids.map((bid) => (
-            <div
-              key={`${bid.bidIndex}-${bid.txHash}`}
-              className="flex min-h-[58px] items-center justify-between gap-3 px-5 py-3"
-            >
-              <div className="min-w-0">
-                <div className="flex flex-wrap items-center gap-1.5">
-                  {bid.isSyndicate ? (
-                    <Users className="h-3.5 w-3.5 shrink-0 text-monad-600" />
-                  ) : (
-                    <EyeOff className="h-3.5 w-3.5 shrink-0 text-slate-400" />
-                  )}
-                  <span className="truncate text-sm font-semibold text-slate-900">
-                    {friendlyTag(bid.displayTag)}
-                  </span>
+          {orderedBids.map((bid, idx) => {
+            const isTop = idx === 0;
+            return (
+              <div
+                key={`${bid.bidIndex}-${bid.txHash}`}
+                className={`animate-bid-in flex min-h-[58px] items-center justify-between gap-3 px-5 py-3 ${
+                  isTop ? 'bg-emerald-50/45' : ''
+                }`}
+              >
+                <div className="min-w-0">
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    {bid.isSyndicate ? (
+                      <Users className="h-3.5 w-3.5 shrink-0 text-monad-600" />
+                    ) : (
+                      <EyeOff className="h-3.5 w-3.5 shrink-0 text-slate-400" />
+                    )}
+                    <span className="truncate text-sm font-semibold text-slate-900">
+                      {friendlyTag(bid.displayTag)}
+                    </span>
+                    {isTop && (
+                      <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-[10px] font-bold text-emerald-800">
+                        {bid.status === 'WON' ? 'Kazandı' : 'En yüksek'}
+                      </span>
+                    )}
+                  </div>
+                  <p className="mt-0.5 text-xs text-slate-500">
+                    {isTop
+                      ? bid.status === 'WON'
+                        ? 'Müzayede kazananı'
+                        : 'Önde'
+                      : bid.refunded
+                        ? 'İade edildi'
+                        : 'Geçildi'}
+                    {bid.extendedTimer ? ' · +10 sn uzadı' : ''}
+                  </p>
                 </div>
-                <p className="mt-0.5 text-xs text-slate-500">
-                  {bid.status === 'WON' ? (
-                    <span className="font-semibold text-emerald-700">Kazandı</span>
-                  ) : bid.status === 'LEADING' ? (
-                    <span className="font-semibold text-emerald-700">Önde</span>
-                  ) : bid.refunded ? (
-                    'İade edildi'
-                  ) : (
-                    'Geçildi'
-                  )}
-                  {bid.extendedTimer ? ' · +10 sn uzadı' : ''}
-                </p>
-              </div>
 
-              <div className="shrink-0 text-right">
-                <p className="font-mono text-sm font-bold text-slate-950 tabular-nums">
-                  {bid.amountMon} MON
-                </p>
-                <p className="font-mono text-[11px] text-slate-400">
-                  {(bid.elapsedMs / 1000).toFixed(1)} sn
-                </p>
+                <div className="shrink-0 text-right">
+                  <p
+                    className={`font-mono font-bold tabular-nums ${
+                      isTop ? 'text-base text-emerald-800' : 'text-sm text-slate-900'
+                    }`}
+                  >
+                    {bid.amountMon} MON
+                  </p>
+                  <p className="font-mono text-[11px] text-slate-400">
+                    {(bid.elapsedMs / 1000).toFixed(1)} sn
+                  </p>
+                </div>
               </div>
-            </div>
-          ))}
+            );
+          })}
         </div>
       )}
 
