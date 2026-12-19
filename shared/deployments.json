@@ -1,14 +1,14 @@
 {
   "chainId": 10143,
   "network": "Monad Testnet",
-  "shadowAuction": null,
-  "deployer": null,
-  "relayer": null,
-  "deployTxHash": null,
-  "verified": false,
+  "shadowAuction": "0xccb5205ac908f73eaba77c2ebfd59c162f3e0f03",
+  "deployer": "0x67A87Da6417FeB786c30503805ACc9118aDE7d45",
+  "relayer": "0xb09e34Dd4AA20938A9781F1a23a3b8616008c7D6",
+  "deployTxHash": "0xb0d0ececebd4bf318854f93591a1694955a6538f81e43758bc2a0289203792d2",
+  "verified": true,
   "rpcPrimary": "https://testnet-rpc.monad.xyz",
   "rpcFallback": "https://rpc-testnet.monadinfra.com",
   "explorerBaseUrl": "https://testnet.monadexplorer.com",
   "x402Facilitator": "https://x402-facilitator.molandak.org",
-  "updatedAt": null
+  "updatedAt": "2026-12-19T10:55:21.826Z"
 }
