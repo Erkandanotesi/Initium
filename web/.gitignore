@@ -1,0 +1,7 @@
+.vite/
+dist/
+.env
+.env.*
+
+.vercel
+.env*

@@ -1,0 +1,166 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  html {
+    color-scheme: light;
+    scroll-behavior: smooth;
+    background-color: #ffffff;
+  }
+
+  body {
+    background-color: #ffffff;
+    color: #0f172a;
+    min-height: 100vh;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  button,
+  a,
+  input {
+    touch-action: manipulation;
+  }
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+.pb-safe {
+  padding-bottom: max(0.75rem, env(safe-area-inset-bottom));
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+@keyframes subtle-pop {
+  0% {
+    transform: scale(1);
+    color: #020617;
+  }
+  35% {
+    transform: scale(1.04);
+    color: #059669;
+  }
+  100% {
+    transform: scale(1);
+    color: #020617;
+  }
+}
+
+.animate-subtle-pop {
+  animation: subtle-pop 0.45s ease-out;
+}
+
+@keyframes bid-in {
+  0% {
+    opacity: 0;
+    transform: translateY(-6px);
+    background-color: #ecfdf5;
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0);
+    background-color: transparent;
+  }
+}
+
+.animate-bid-in {
+  animation: bid-in 0.5s ease-out;
+}
+
+@keyframes price-enter {
+  0% {
+    opacity: 0;
+    transform: translateY(-20px) scale(0.92);
+    color: #059669;
+  }
+  55% {
+    opacity: 1;
+    transform: translateY(2px) scale(1.04);
+    color: #059669;
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+    color: #020617;
+  }
+}
+
+.animate-price-enter {
+  animation: price-enter 0.52s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@keyframes price-demote-down {
+  0% {
+    opacity: 0.9;
+    transform: translateY(0) scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(46px) scale(0.42);
+  }
+}
+
+.animate-price-demote-down {
+  animation: price-demote-down 0.52s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+@keyframes bid-top-enter {
+  0% {
+    opacity: 0;
+    transform: translateY(-10px) scale(0.97);
+    background-color: #dcfce7;
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+    background-color: rgba(236, 253, 245, 0.45);
+  }
+}
+
+.animate-bid-top-enter {
+  animation: bid-top-enter 0.48s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@keyframes bid-shift-down {
+  0% {
+    opacity: 0.65;
+    transform: translateY(-26px) scale(1.08);
+    background-color: #f8fafc;
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+    background-color: transparent;
+  }
+}
+
+.animate-bid-shift-down {
+  animation: bid-shift-down 0.5s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+::-webkit-scrollbar-track {
+  background: #f8fafc;
+}
+
+::-webkit-scrollbar-thumb {
+  background: #cbd5e1;
+  border-radius: 9999px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: #94a3b8;
+}
