@@ -45,10 +45,6 @@ export function friendlyTag(raw: string | null | undefined): string {
     .replace(/·\s*2 Ortak/g, '(2 Kişi)');
 }
 
-function isPlaceholderHash(hash: string): boolean {
-  return /^0x0+[0-9a-f]{0,4}$/i.test(hash);
-}
-
 export function HeroDuelSection({
   snapshot,
   identity,
@@ -63,6 +59,18 @@ export function HeroDuelSection({
   onOpenSettlement,
   busy,
 }: HeroDuelSectionProps) {
+  const minNextBid = getMinNextBid(snapshot);
+  const [bidInput, setBidInput] = useState<string>(formatMon(minNextBid));
+  const [transitionKey, setTransitionKey] = useState(0);
+  const [droppingPrice, setDroppingPrice] = useState<string | null>(null);
+  const [priceDelta, setPriceDelta] = useState<string | null>(null);
+  const [demotedBidKey, setDemotedBidKey] = useState<string | null>(null);
+  const [nudgeActive, setNudgeActive] = useState(false);
+  const [showProof, setShowProof] = useState(false);
+  const prevAuctionIdRef = useRef(snapshot.auctionId);
+  const prevPriceRef = useRef(snapshot.highestBidMon);
+  const clearTimerRef = useRef<number | null>(null);
+
   const orderedBids = useMemo(
     () =>
       [...snapshot.bids].sort((a, b) => {
@@ -72,92 +80,85 @@ export function HeroDuelSection({
       }),
     [snapshot.bids],
   );
-
   const topBid = orderedBids[0] ?? null;
-  const topBidKey = topBid ? `${topBid.bidIndex}-${topBid.txHash}` : '';
-  const useTopBidAsLeader =
-    topBid !== null && parseMon(topBid.amountMon) > parseMon(snapshot.highestBidMon) + 1e-9;
-
-  const effectiveHighestBidMon = useTopBidAsLeader ? topBid.amountMon : snapshot.highestBidMon;
-  const effectiveHighestBidderTag = useTopBidAsLeader
-    ? topBid.bidderTag
-    : snapshot.highestBidderTag;
-  const effectiveHighestBidderDisplay = useTopBidAsLeader
-    ? topBid.displayTag
-    : snapshot.highestBidderDisplay;
-
-  const minNextBid = getMinNextBid(snapshot);
-  const [bidInput, setBidInput] = useState<string>(formatMon(minNextBid));
-  const [showProof, setShowProof] = useState(false);
-  const [demotingPrice, setDemotingPrice] = useState<{ amountMon: string; id: number } | null>(
-    null,
-  );
-  const [justDemotedKey, setJustDemotedKey] = useState<string | null>(null);
-  const [enterAnimId, setEnterAnimId] = useState(0);
-  const prevStateRef = useRef({
-    auctionId: snapshot.auctionId,
-    priceMon: effectiveHighestBidMon,
-    topKey: topBidKey,
-  });
+  const previousBids = useMemo(() => orderedBids.slice(1), [orderedBids]);
+  const explorerUrl = topBid
+    ? `${snapshot.explorerBaseUrl.replace(/\/+$/, '')}/tx/${topBid.txHash}`
+    : snapshot.explorerBaseUrl;
+  const isMockHash = topBid
+    ? /^0x0+[0-9a-f]{0,4}$/i.test(topBid.txHash)
+    : snapshot.mode === 'mock';
 
   useEffect(() => {
     setBidInput(formatMon(minNextBid));
   }, [minNextBid]);
 
   useEffect(() => {
-    const prev = prevStateRef.current;
-    if (prev.auctionId !== snapshot.auctionId) {
-      prevStateRef.current = {
-        auctionId: snapshot.auctionId,
-        priceMon: effectiveHighestBidMon,
-        topKey: topBidKey,
-      };
-      setDemotingPrice(null);
-      setJustDemotedKey(null);
-      return undefined;
-    }
-
-    const nextNum = parseMon(effectiveHighestBidMon);
-    const prevNum = parseMon(prev.priceMon);
-    if (nextNum > prevNum + 1e-9) {
-      const animStamp = Date.now();
-      if (prevNum > 0) {
-        setDemotingPrice({ amountMon: prev.priceMon, id: animStamp });
-        setJustDemotedKey(prev.topKey || null);
+    if (prevAuctionIdRef.current !== snapshot.auctionId) {
+      prevAuctionIdRef.current = snapshot.auctionId;
+      prevPriceRef.current = snapshot.highestBidMon;
+      if (clearTimerRef.current !== null) {
+        window.clearTimeout(clearTimerRef.current);
+        clearTimerRef.current = null;
       }
-      setEnterAnimId((n) => n + 1);
-      prevStateRef.current = {
-        auctionId: snapshot.auctionId,
-        priceMon: effectiveHighestBidMon,
-        topKey: topBidKey,
-      };
-      const t = window.setTimeout(() => {
-        setDemotingPrice(null);
-        setJustDemotedKey(null);
-      }, 560);
-      return () => window.clearTimeout(t);
+      setDroppingPrice(null);
+      setPriceDelta(null);
+      setDemotedBidKey(null);
+      setNudgeActive(false);
+      return;
     }
 
-    if (prev.topKey !== topBidKey) {
-      prevStateRef.current = {
-        ...prev,
-        topKey: topBidKey,
-      };
+    if (snapshot.highestBidMon !== prevPriceRef.current) {
+      const oldPrice = prevPriceRef.current;
+      const prevNum = parseMon(oldPrice);
+      const nextNum = parseMon(snapshot.highestBidMon);
+      prevPriceRef.current = snapshot.highestBidMon;
+
+      if (nextNum > prevNum + 1e-9) {
+        setTransitionKey((k) => k + 1);
+        setPriceDelta(`+${formatMon(nextNum - prevNum)} MON`);
+
+        if (prevNum > 1e-9) {
+          setDroppingPrice(oldPrice);
+          const demoted = orderedBids[1];
+          setDemotedBidKey(demoted ? `${demoted.bidIndex}-${demoted.txHash}` : null);
+          setNudgeActive(true);
+        } else {
+          setDroppingPrice(null);
+          setDemotedBidKey(null);
+          setNudgeActive(false);
+        }
+
+        if (clearTimerRef.current !== null) {
+          window.clearTimeout(clearTimerRef.current);
+        }
+        clearTimerRef.current = window.setTimeout(() => {
+          setDroppingPrice(null);
+          setPriceDelta(null);
+          setDemotedBidKey(null);
+          setNudgeActive(false);
+          clearTimerRef.current = null;
+        }, 950);
+      }
     }
-    return undefined;
-  }, [snapshot.auctionId, effectiveHighestBidMon, topBidKey]);
+  }, [snapshot.auctionId, snapshot.highestBidMon, orderedBids]);
+
+  useEffect(
+    () => () => {
+      if (clearTimerRef.current !== null) {
+        window.clearTimeout(clearTimerRef.current);
+      }
+    },
+    [],
+  );
 
   const isLive = snapshot.status === 'LIVE';
   const highestSyn = snapshot.syndicates.find(
-    (s) => s.syndicateTag && s.syndicateTag === effectiveHighestBidderTag,
+    (s) => s.syndicateTag && s.syndicateTag === snapshot.highestBidderTag,
   );
   const leaderIsSyndicate = Boolean(
-    highestSyn || (effectiveHighestBidderDisplay ?? '').includes('ORTAK MÜHÜR'),
+    highestSyn || (snapshot.highestBidderDisplay ?? '').includes('ORTAK MÜHÜR'),
   );
-  const explorerUrl = topBid
-    ? `${snapshot.explorerBaseUrl.replace(/\/+$/, '')}/tx/${topBid.txHash}`
-    : snapshot.explorerBaseUrl;
-  const isMockHash = topBid ? isPlaceholderHash(topBid.txHash) : snapshot.mode === 'mock';
 
   const presets = [minNextBid, minNextBid + 0.05, minNextBid + 0.1];
   const bidNum = parseMon(bidInput);
@@ -196,33 +197,42 @@ export function HeroDuelSection({
       </div>
 
       {/* Price Focal Point */}
-      <div className="pb-4 pt-6 text-center">
+      <div className="relative py-5 text-center">
         <p className="text-xs font-medium text-slate-500">Güncel En Yüksek Fiyat</p>
-        <div className="relative mt-1.5 min-h-[60px] overflow-visible sm:min-h-[72px]">
-          {demotingPrice && (
+        <div className="relative mt-1.5 flex items-baseline justify-center gap-2">
+          {droppingPrice && (
             <div
-              key={demotingPrice.id}
+              key={`drop-${transitionKey}`}
               aria-hidden="true"
-              className="animate-price-demote-down pointer-events-none absolute inset-0 flex items-baseline justify-center gap-2"
+              className="animate-price-drop-shrink pointer-events-none absolute inset-x-0 top-0 z-10 flex select-none items-baseline justify-center gap-2"
             >
               <span className="font-display text-5xl font-bold tracking-tight text-slate-400 tabular-nums sm:text-6xl">
-                {demotingPrice.amountMon}
+                {droppingPrice}
               </span>
               <span className="font-mono text-lg font-semibold text-slate-300">MON</span>
             </div>
           )}
 
           <div
-            key={enterAnimId}
-            className={`flex items-baseline justify-center gap-2 ${
-              enterAnimId > 0 ? 'animate-price-enter' : ''
+            key={`main-${transitionKey}`}
+            className={`flex items-baseline justify-center gap-2 text-slate-950 ${
+              transitionKey > 0 ? 'animate-price-enter-main' : ''
             }`}
           >
-            <span className="font-display text-5xl font-bold tracking-tight text-slate-950 tabular-nums sm:text-6xl">
-              {effectiveHighestBidMon}
+            <span className="font-display text-5xl font-bold tracking-tight text-current tabular-nums sm:text-6xl">
+              {snapshot.highestBidMon}
             </span>
             <span className="font-mono text-lg font-semibold text-slate-400">MON</span>
           </div>
+
+          {priceDelta && (
+            <span
+              key={`delta-${transitionKey}`}
+              className="animate-delta-float pointer-events-none absolute -top-2 right-3 rounded-full bg-emerald-100 px-2 py-0.5 font-mono text-xs font-bold text-emerald-700 sm:right-8"
+            >
+              {priceDelta}
+            </span>
+          )}
         </div>
 
         <div className="mt-3 inline-flex items-center gap-1.5 rounded-full bg-slate-50 px-3 py-1.5 text-xs font-medium text-slate-700 ring-1 ring-slate-200/80">
@@ -232,118 +242,117 @@ export function HeroDuelSection({
             <EyeOff className="h-3.5 w-3.5 text-slate-400" />
           )}
           <span>
-            Önde:{' '}
+            {isLive ? 'Önde:' : 'Kazanan:'}{' '}
             <strong className="font-semibold text-slate-950">
-              {friendlyTag(effectiveHighestBidderDisplay)}
+              {friendlyTag(snapshot.highestBidderDisplay)}
             </strong>
           </span>
-        </div>
-      </div>
-
-      {/* Compact Inline Live Bids Directly Under Current Price */}
-      <div className="mb-5 overflow-hidden rounded-2xl border border-slate-200/80 bg-slate-50/50">
-        <div className="flex items-center justify-between border-b border-slate-200/60 px-3.5 py-2">
-          <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-slate-600">
-            {isLive && <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-emerald-500" />}
-            {isLive ? 'Canlı teklifler' : 'Teklifler'}
-          </span>
-          <span className="text-[11px] font-medium text-slate-400">
-            {orderedBids.length} teklif
-          </span>
-        </div>
-
-        {orderedBids.length === 0 ? (
-          <p className="py-3 text-center text-[11px] text-slate-400">
-            {isLive ? 'İlk teklif bekleniyor...' : 'Henüz teklif verilmedi.'}
-          </p>
-        ) : (
-          <div className="max-h-[190px] divide-y divide-slate-100 overflow-y-auto bg-white">
-            {orderedBids.map((bid, idx) => {
-              const rowKey = `${bid.bidIndex}-${bid.txHash}`;
-              const isTop = idx === 0;
-              const isEnteringTop = isTop && enterAnimId > 0;
-              const isShiftingDown = rowKey === justDemotedKey;
-              return (
-                <div
-                  key={isEnteringTop ? `${rowKey}-${enterAnimId}` : rowKey}
-                  className={`flex items-center justify-between gap-2 px-3.5 py-2 ${
-                    isTop ? 'bg-emerald-50/45' : ''
-                  } ${isEnteringTop ? 'animate-bid-top-enter' : ''} ${
-                    isShiftingDown ? 'animate-bid-shift-down' : ''
-                  }`}
-                >
-                  <div className="flex min-w-0 items-center gap-1.5">
-                    {bid.isSyndicate ? (
-                      <Users className="h-3 w-3 shrink-0 text-monad-600" />
-                    ) : (
-                      <EyeOff className="h-3 w-3 shrink-0 text-slate-400" />
-                    )}
-                    <span
-                      className={`truncate text-xs ${
-                        isTop ? 'font-semibold text-slate-900' : 'font-medium text-slate-600'
-                      }`}
-                    >
-                      {friendlyTag(bid.displayTag)}
-                    </span>
-                    {isTop && (
-                      <span className="shrink-0 rounded-full bg-emerald-100 px-1.5 py-0.5 text-[9px] font-bold text-emerald-800">
-                        {bid.status === 'WON' ? 'Kazandı' : 'En yüksek'}
-                      </span>
-                    )}
-                  </div>
-
-                  <div className="flex shrink-0 items-baseline gap-1.5 text-right">
-                    <span
-                      className={`font-mono text-xs font-bold tabular-nums ${
-                        isTop ? 'text-emerald-700' : 'text-slate-600'
-                      }`}
-                    >
-                      {bid.amountMon} MON
-                    </span>
-                    <span className="font-mono text-[10px] text-slate-400">
-                      {(bid.elapsedMs / 1000).toFixed(1)}s
-                    </span>
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-        )}
-
-        <div className="border-t border-slate-200/60 bg-slate-50/70 px-3.5 py-2">
-          <button
-            type="button"
-            onClick={() => setShowProof((v) => !v)}
-            className="flex w-full items-center justify-between text-[11px] font-medium text-slate-500 transition hover:text-slate-900"
-          >
-            <span className="inline-flex items-center gap-1.5">
-              <ShieldCheck className="h-3.5 w-3.5 text-emerald-600" />
-              Gizlilik kanıtını gör
+          {topBid && (
+            <span className="font-mono text-[11px] text-slate-400">
+              · {(topBid.elapsedMs / 1000).toFixed(1)}s
             </span>
-            <ChevronDown
-              className={`h-3.5 w-3.5 transition-transform ${showProof ? 'rotate-180' : ''}`}
-            />
-          </button>
-
-          {showProof && (
-            <div className="mt-2 space-y-2 border-t border-slate-200/70 pt-2 text-[11px] text-slate-600">
-              <p className="leading-relaxed">
-                Kişisel cüzdan adresleri işlem geçmişinde görünmez; teklifler aracı üzerinden gizli
-                bir etiketle iletilir.
-              </p>
-              <a
-                href={explorerUrl}
-                target="_blank"
-                rel="noreferrer"
-                className="inline-flex min-h-[34px] w-full items-center justify-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 text-[11px] font-semibold text-slate-800 transition hover:bg-slate-50"
-              >
-                <ExternalLink className="h-3.5 w-3.5 text-slate-500" />
-                {isMockHash ? 'Örnek kaydı aç (Demo)' : "Explorer'da doğrula"}
-              </a>
-            </div>
           )}
         </div>
       </div>
+
+      {/* Compact Live Bids Tape Directly Under Price (smaller font, previous bids highest first) */}
+      {(isLive || orderedBids.length > 0) && (
+        <div className="mb-5 overflow-hidden rounded-2xl bg-slate-50/90 ring-1 ring-slate-200/75">
+          <div className="flex items-center justify-between border-b border-slate-200/60 px-3.5 py-2">
+            <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-slate-600">
+              {isLive && (
+                <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-emerald-500" />
+              )}
+              {isLive ? 'Canlı teklifler' : 'Teklif geçmişi'}
+            </span>
+            <span className="text-[11px] text-slate-400">{orderedBids.length} teklif</span>
+          </div>
+
+          {orderedBids.length === 0 ? (
+            <p className="px-3.5 py-3 text-center text-[11px] text-slate-400">
+              İlk teklif bekleniyor...
+            </p>
+          ) : previousBids.length === 0 ? (
+            <p className="px-3.5 py-3 text-center text-[11px] text-slate-400">
+              Yeni teklif gelince önceki fiyat burada küçülerek sıralanır.
+            </p>
+          ) : (
+            <div className="max-h-36 divide-y divide-slate-200/60 overflow-y-auto">
+              {previousBids.map((bid) => {
+                const bidKey = `${bid.bidIndex}-${bid.txHash}`;
+                const isDemoted = bidKey === demotedBidKey;
+                return (
+                  <div
+                    key={bidKey}
+                    className={`flex items-center justify-between gap-2 px-3.5 py-2 ${
+                      isDemoted
+                        ? 'animate-bid-demote'
+                        : nudgeActive
+                          ? 'animate-bid-nudge-down'
+                          : ''
+                    }`}
+                  >
+                    <div className="flex min-w-0 items-center gap-1.5">
+                      {bid.isSyndicate ? (
+                        <Users className="h-3 w-3 shrink-0 text-monad-600" />
+                      ) : (
+                        <EyeOff className="h-3 w-3 shrink-0 text-slate-400" />
+                      )}
+                      <span className="truncate text-xs font-medium text-slate-700">
+                        {friendlyTag(bid.displayTag)}
+                      </span>
+                    </div>
+
+                    <div className="flex shrink-0 items-baseline gap-1.5">
+                      <span className="font-mono text-xs font-bold tabular-nums text-slate-700">
+                        {bid.amountMon} MON
+                      </span>
+                      <span className="font-mono text-[10px] text-slate-400">
+                        {(bid.elapsedMs / 1000).toFixed(1)}s
+                      </span>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+
+          {topBid && (
+            <div className="border-t border-slate-200/60 px-3.5 py-2">
+              <button
+                type="button"
+                onClick={() => setShowProof((v) => !v)}
+                className="flex w-full items-center justify-between text-[11px] font-medium text-slate-500 transition hover:text-slate-800"
+              >
+                <span className="inline-flex items-center gap-1">
+                  <ShieldCheck className="h-3 w-3 text-emerald-600" />
+                  Gizlilik kanıtını gör
+                </span>
+                <ChevronDown
+                  className={`h-3.5 w-3.5 transition-transform ${showProof ? 'rotate-180' : ''}`}
+                />
+              </button>
+              {showProof && (
+                <div className="mt-2 space-y-2 border-t border-slate-200/60 pt-2 text-[11px] text-slate-600">
+                  <p>
+                    Cüzdan adresleri işlem geçmişinde görünmez; teklifler aracı üzerinden gizli
+                    bir etiketle iletilir.
+                  </p>
+                  <a
+                    href={explorerUrl}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="inline-flex w-full items-center justify-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 font-semibold text-slate-800 hover:bg-slate-100"
+                  >
+                    <ExternalLink className="h-3 w-3 text-slate-500" />
+                    {isMockHash ? 'Örnek kaydı aç (Demo)' : "Explorer'da doğrula"}
+                  </a>
+                </div>
+              )}
+            </div>
+          )}
+        </div>
+      )}
 
       {/* Ended Settlement Banner */}
       {!isLive && snapshot.bidCount > 0 && (
